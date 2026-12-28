@@ -1,7 +1,7 @@
 // Tests a frozen route on inputs that played no part in choosing it.
 
 import type { Candidate, CaseRecord, Comparison, Goal, Policy, PolicyDocument, Route, SegmentPlan, Spec, Validation } from '../../src/backend/contract.ts'
-import { bySegment, missesOf, ON_TIME, replay, replayAll, step, toMeasured, type Routes } from './optimize.ts'
+import { bySegment, exceedsCapacity, missesOf, ON_TIME, replay, replayAll, step, toMeasured, type Routes } from './optimize.ts'
 import { bootstrapMean } from './stats.ts'
 
 /** How far under the target the low end of the 95% interval may fall before the result is too weak. */
@@ -34,12 +34,17 @@ export function validate(spec: Spec, cases: readonly CaseRecord[], routes: Route
   })
 
   const misses = missesOf(measured, goal)
+  const selected = spec.segments.map(s => routes[s.id])
+  const cells = bySegment(spec, holdout).map((list, i) => replay(list, selected[i]))
+  if (exceedsCapacity(spec, cells, selected)) misses.push('capacity')
   const { count, of, low } = measured.usable
   const reasons: string[] = []
+  if (misses.includes('capacity')) reasons.push('Projected demand exceeds a provider’s monthly capacity.')
   if (misses.includes('usable')) reasons.push(`${pct(count / of)} were usable. The target is ${pct(goal.minUsable)}.`)
   if (misses.includes('cost')) reasons.push(`It cost $${measured.costPer1k.toFixed(2)} per 1,000 inputs. The limit is $${goal.maxCostPer1k!.toFixed(2)}.`)
   if (misses.includes('deadline')) reasons.push(`${pct(measured.onTime!.count / measured.onTime!.of)} were answered in time. It needs ${pct(ON_TIME)}.`)
-  const weak = low < goal.minUsable - SLACK
+  const weak = low < goal.minUsable - SLACK || cells.some(c => !c.inputs)
+  if (cells.some(c => !c.inputs)) reasons.push('A segment had no holdout observations.')
   if (!misses.length) reasons.push(weak
     ? `${pct(count / of)} were usable, but with only ${of} inputs the real figure could be as low as ${pct(low)}. Test more inputs before relying on it.`
     : `${count} of ${of} unseen inputs were usable. The target is ${pct(goal.minUsable)}.`)
@@ -71,7 +76,8 @@ export function policyDocument(spec: Spec, evaluationId: string, policy: Pick<Po
       primary: s.route.first, fallback: s.route.then, trigger: s.route.then ? TRIGGER : null,
     })),
     cost_assumptions: spec.providers.filter((p) => used.has(p.id)).map((p) => ({ provider: p.id, usd_per_call: p.pricePerCall, charges_failures: p.billsFailures })),
-    constraints: { objective: goal.objective, min_usable_share: goal.minUsable, max_usd_per_1000: goal.maxCostPer1k, deadline_ms: goal.deadlineMs, max_calls: goal.maxCalls },
+    constraints: { objective: goal.objective, min_usable_share: goal.minUsable, max_usd_per_1000: goal.maxCostPer1k, deadline_ms: goal.deadlineMs, max_calls: goal.maxCalls,
+      monthly_call_limits: Object.fromEntries(spec.providers.flatMap(p => p.capacity == null ? [] : [[p.id,p.capacity]])) },
     status: policy.status,
     evidence: [`/runs/${policy.runId}`, `/runs/${policy.runId}/cases`],
   }

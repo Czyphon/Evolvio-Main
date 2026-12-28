@@ -5,6 +5,8 @@ import type { FieldRule, Goal, Spec } from '../backend/contract.ts'
 import { ms, num, pct, plural, price, usd } from '../format.ts'
 import { Block, Failure, ProviderName } from '../ui/bits.tsx'
 import { useAction, useWorkspace, type Followed } from './hooks.ts'
+import { Observation, type Provider } from '../backend/contract.ts'
+import { Attribution, studioCall } from './Studio.tsx'
 
 export const compareText = (f: FieldRule) => (f.compare === 'any' ? 'Any value counts' : f.compare === 'exact' ? 'Same text, ignoring case and punctuation' : f.tolerance ? `Within ${pct(f.tolerance, 0)}` : 'Exactly the same number')
 export const goalText = (g: Goal) => [
@@ -15,12 +17,19 @@ export const goalText = (g: Goal) => [
 ].filter(Boolean).join(', ')
 
 export function SetupStep({ evaluation, run, reload }: Followed) {
+  const { connection } = useWorkspace()
   const { spec } = evaluation
   const columns = Object.keys(spec.preview[0]?.input ?? {}), known = spec.fields.filter((f) => spec.preview.some((c) => c.truth?.[f.id] !== undefined))
   const canRun = !run || run.status === 'stopped' || run.status === 'failed'
   return (
     <>
       {canRun && <Authorize evaluation={evaluation} run={run} reload={reload} />}
+      {!run && connection.kind === 'studio' && <Block title="Test an input">
+        <p>Optional one-call preview for each provider using the first training input. This has a separate spending limit and stays out of the benchmark.</p>
+        <p className="hint">{Object.entries(spec.preview[0].input).map(([k,v]) => k + ' = ' + v).join(' · ')}</p>
+        {spec.providers.map(p => <Preview key={p.id} id={evaluation.id} provider={p} />)}
+        {spec.preview[0].input.word && <Attribution word={spec.preview[0].input.word} />}
+      </Block>}
       <Block title="What counts as usable">
         <p>{spec.acceptance === 'checks_and_truth' ? 'Every required field has a value, and each one matches the known answer.' : 'Every required field has a value. Whether the values are right is not checked.'} These rules were frozen with version {spec.version}, before any call was made.</p>
         <div className="scroll-x" tabIndex={0} role="group" aria-label="Rules by field">
@@ -56,6 +65,20 @@ export function SetupStep({ evaluation, run, reload }: Followed) {
   )
 }
 
+function Preview({ id, provider }: { id: string; provider: Provider }) {
+  const [result, setResult] = useState<Observation>()
+  const { busy, error, act } = useAction()
+  return <div className="button-row">
+    <button className="button small" type="button" disabled={busy || !!result}
+      onClick={() => act(async () => setResult(await studioCall(`evaluations/${id}/preview/${provider.id}`, Observation,
+        { spendCap: provider.pricePerCall, callCap: 1 })))}>
+      {busy ? 'Checking' : 'Approve one call'} · {provider.name} · ${provider.pricePerCall}
+    </button>
+    {result && <p>{result.outcome.replaceAll('_',' ')} · {ms(result.latencyMs)} · {Object.entries(result.values).map(([key, value]) => key + ' = ' + (value ?? 'missing')).join(' · ')}</p>}
+    {error && <Failure message={error} />}
+  </div>
+}
+
 function InputCounts({ spec }: { spec: Spec }) {
   return (
     <>
@@ -75,14 +98,16 @@ function InputCounts({ spec }: { spec: Spec }) {
   )
 }
 
-/** The only place paid calls can start. Nothing runs before a cap has been agreed. */
+/** A full benchmark has its own authorization, separate from the single-call preview. */
 function Authorize({ evaluation: { id, spec }, run, reload }: Followed) {
-  const { backend, changed } = useWorkspace(), router = useRouter(), { busy, error, act } = useAction()
-  const [cap, setCap] = useState(String(Math.ceil(spec.estimate.usd)))
-  const amount = Number(cap), valid = cap.trim() !== '' && Number.isFinite(amount) && amount > 0
+  const { backend, changed, connection } = useWorkspace(), router = useRouter(), { busy, error, act } = useAction()
+  const live = connection.kind === 'studio'
+  const [cap, setCap] = useState(String(live ? spec.estimate.usd : Math.ceil(spec.estimate.usd)))
+  const [calls, setCalls] = useState(String(spec.estimate.calls))
+  const amount = Number(cap), valid = cap.trim() !== '' && Number.isFinite(amount) && (live ? amount >= 0 && Number.isInteger(+calls) && +calls > 0 && +calls <= spec.estimate.calls : amount > 0)
   const start = (e: FormEvent) => {
     e.preventDefault()
-    if (valid) act(async () => { await backend.startRun(id, amount); changed(); reload(); router.push(`/app/evaluations/${id}/benchmark`) })
+    if (valid) act(async () => { await backend.startRun(id, amount, live ? +calls : undefined); changed(); reload(); router.push(`/app/evaluations/${id}/benchmark`) })
   }
   return (
     <form className="verdict" onSubmit={start} noValidate>
@@ -93,8 +118,10 @@ function Authorize({ evaluation: { id, spec }, run, reload }: Followed) {
       <div className="authorize">
         <div><label htmlFor="cap">Never spend more than</label>
         <span className="money"><input id="cap" inputMode="decimal" value={cap} aria-invalid={!valid} aria-describedby="cap-note" onChange={(e) => setCap(e.target.value)} /></span></div>
-        <button className="button primary" disabled={busy || !valid}>{busy ? 'Starting' : 'Start paid calls'}</button>
-        <p id="cap-note" className="hint">{!valid ? 'Enter an amount above zero.' : amount < spec.estimate.usd ? 'This may stop the run before every input is tested, and then there is no route.' : 'The run stops by itself before a call that would go over.'}</p>
+        {live && <div><label htmlFor="calls">Maximum calls</label><input id="calls" inputMode="numeric" value={calls} onChange={e => setCalls(e.target.value)} /></div>}
+        <button className="button primary" disabled={busy || !valid}>{busy ? 'Starting' : live ? 'Approve and run' : 'Start paid calls'}</button>
+        <p id="cap-note" className="hint">{!valid ? 'Check the spending and call limits.' : amount < spec.estimate.usd || +calls < spec.estimate.calls ? 'This will stop early. A route requires all calls.' : 'The run stops before a call would exceed your cap.'}
+          {live && ' Prices use your settings. Confirm free allowances and account billing before approval.'}</p>
       </div>
       {error && <Failure message={error} />}
     </form>

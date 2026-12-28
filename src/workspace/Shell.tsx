@@ -1,5 +1,5 @@
 'use client'
-import { ListChecks, Menu, Plug, Plus, Search, Server, X } from 'lucide-react'
+import { GitBranch, ListChecks, Menu, Plug, Plus, Search, Server, Sparkles, X } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -10,18 +10,23 @@ import { QuickFind } from './QuickFind.tsx'
 
 const NAV = [
   { href: '/app/new', name: 'New evaluation', Icon: Plus },
+  { href: '/app/assistant', name: 'Assistant', Icon: Sparkles },
   { href: '/app', name: 'Evaluations', Icon: ListChecks },
+  { href: '/app/workflows', name: 'Workflows', Icon: GitBranch },
   { href: '/app/providers', name: 'Providers', Icon: Server },
   { href: '/app/connection', name: 'Connection', Icon: Plug },
 ]
 
 /** The frame around every screen. It holds the connection, so screens never know which backend they use. */
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({ children, studio = false }: { children: ReactNode; studio?: boolean }) {
   // Read after the first paint, because the server can't know what this browser has saved.
   const [connection, setConnection] = useState<Connection>()
-  useEffect(() => setConnection(loadConnection()), [])
+  const path = usePathname()
+  useEffect(() => setConnection(loadConnection(studio)), [studio])
   const connect = (next: Connection) => { saveConnection(next); setConnection(next) }
-  return connection ? <Connected key={JSON.stringify(connection)} connection={connection} connect={connect}>{children}</Connected> : <Frame body={<Loading what="your workspace" />} />
+  const sampleLink = studio && connection?.kind === 'studio' && /^\/app\/evaluations\/[a-z]+-[a-z-]+(\/|$)/.test(path)
+  const current: Connection | undefined = sampleLink ? { kind: 'sample' } : connection
+  return current ? <Connected key={JSON.stringify(current)} connection={current} connect={connect}>{children}</Connected> : <Frame body={<Loading what="your workspace" />} />
 }
 
 function Connected({ connection, connect, children }: { connection: Connection; connect: (c: Connection) => void; children: ReactNode }) {
@@ -123,7 +128,7 @@ function SourceNote({ backend, connection, info }: { backend: Backend; connectio
   return (
     <Link className="source" href="/app/connection">
       <strong>{info.name}</strong>
-      {info.fake ? 'Every company, provider and result here is made up.' : 'Connected.'}
+      {info.fake ? 'Benchmark inputs and results use demo fixtures.' : 'Connected.'}
       {backend.kind === 'http' && connection.kind === 'http' && <span>{connection.url}</span>}
     </Link>
   )

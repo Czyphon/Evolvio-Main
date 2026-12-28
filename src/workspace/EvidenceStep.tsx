@@ -11,10 +11,11 @@ import { routeText, slotsOf } from '../ui/slots.ts'
 import { useAction, useLoad, useWorkspace, type Followed } from './hooks.ts'
 import { NextStep, NotYet } from './next.tsx'
 import { goalText } from './SetupStep.tsx'
+import { Attribution } from './Studio.tsx'
 
 export function EvidenceStep({ evaluation, run, reload }: Followed) {
   const [version, setVersion] = useState<string>()
-  const ready = run && (run.status === 'done' || run.status === 'stopped')
+  const ready = run && (run.status === 'done' || run.status === 'stopped' || run.status === 'failed')
   if (!ready) return <NotYet title="No evidence yet" text="Every attempt is kept here once a run has finished." href={`/app/evaluations/${evaluation.id}/setup`} action="Review and run" />
   const chosen = evaluation.policies.find((p) => p.id === version) ?? evaluation.policies[0]
   return (
@@ -123,6 +124,8 @@ function Downloads({ evaluation, run, policy }: { evaluation: Evaluation; run: R
       <div className="button-row">
         {policy && <button type="button" className="button" onClick={() => json(`policy-v${policy.version}.json`, policy.document)}><Download aria-hidden />Policy (JSON)</button>}
         <button type="button" className="button" onClick={() => json('report.json', reportJson(evaluation, run, policy))}><Download aria-hidden />Report (JSON)</button>
+        {run.benchmark && <button type="button" className="button" onClick={() => json('checks.json', { scope: 'Matched training inputs', run: run.id, specVersion: evaluation.spec.version, providers: evaluation.spec.providers.map(p => ({ id: p.id, version: p.mappingVersion })), checks: run.benchmark!.checks })}><Download aria-hidden />Checks (JSON)</button>}
+        <button type="button" className="button" disabled={busy} onClick={() => act(async () => json('evidence.json', { ...reportJson(evaluation, run, policy), ...await backend.getCases(run.id) }))}><Download aria-hidden />Evidence (JSON)</button>
         <button type="button" className="button" disabled={busy} onClick={() => act(async () => download(fileName(name, 'evidence.csv'), evidenceCsv(evaluation, (await backend.getCases(run.id)).cases), 'text/csv'))}><Download aria-hidden />Every attempt (CSV)</button>
       </div>
       {error && <Failure message={error} />}
@@ -188,6 +191,7 @@ function CaseRow({ c, spec, open, onToggle }: { c: CaseRecord; spec: Spec; open:
         <tr className="detail">
           <td colSpan={2 + spec.providers.length}>
             <p>Sent {Object.entries(c.input).map(([k, v]) => `${k} “${v}”`).join(', ')}. Used to {c.split === 'training' ? 'choose' : 'test'} the route.</p>
+            {c.input.word && <Attribution word={c.input.word} />}
             <table className="database">
               <thead><tr><th scope="col">Field</th><th scope="col">Known answer</th>{spec.providers.map((p, slot) => <th scope="col" key={p.id}><ProviderName slot={slot} name={p.name} /></th>)}</tr></thead>
               <tbody>

@@ -1,6 +1,10 @@
 'use client'
 import { ArrowDown, ArrowUp, Columns3, Plus, Table2 } from 'lucide-react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { z } from 'zod'
+import { studioCall } from './Studio.tsx'
+import { useAction } from './hooks.ts'
 import { useState } from 'react'
 import type { EvaluationSummary, Result } from '../backend/contract.ts'
 import { day, num, plural, RESULT_TEXT, usd } from '../format.ts'
@@ -21,7 +25,8 @@ type Key = keyof typeof SORT
 const linkTo = (e: EvaluationSummary) => `/app/evaluations/${e.id}`
 
 export function List() {
-  const project = useProject(), { changes } = useWorkspace()
+  const router = useRouter(), sample = useAction()
+  const project = useProject(), { changes, connection, connect } = useWorkspace()
   const { data, error, retry } = useLoad(`list/${changes}`, (b, signal) => b.listEvaluations(project, signal))
   const [view, setView] = useState<'table' | 'board'>('table')
   const [search, setSearch] = useState('')
@@ -40,6 +45,16 @@ export function List() {
     <div className="page wide-page">
       <div className="page-head"><h1>Evaluations</h1><Link className="button primary" href="/app/new"><Plus aria-hidden />New evaluation</Link></div>
       <p>Each one tests your providers on the same inputs, then looks for the cheapest route that is still good enough.</p>
+      {connection.kind === 'studio' && <div className="button-row spaced">
+        <Link className="button small" href="/app/assistant">Draft with the assistant</Link>
+        <Link className="button small" href="/app/providers">Explore APIs</Link>
+        <button className="button small" disabled={sample.busy} onClick={() => sample.act(async () => {
+          const example = await studioCall('example', z.object({ id: z.string() }), {})
+          router.push('/app/evaluations/' + example.id + '/benchmark')
+        })}>Simulate Yahoo and Alpaca</button>
+        <button className="button small" onClick={() => connect({ kind:'sample' })}>Company examples</button>
+        {sample.error && <Failure message={sample.error} />}
+      </div>}
       {error && <Failure message={error} onRetry={retry} />}
       {!data && !error && <Loading what="evaluations" />}
       {data?.length === 0 && <div className="empty"><h2 className="head">Nothing here yet</h2><p>Bring a file of inputs you really process, and at least two providers that can answer them.</p><Link className="button primary" href="/app/new">Create the first evaluation</Link></div>}

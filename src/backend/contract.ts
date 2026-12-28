@@ -56,6 +56,8 @@ export const Provider = z.object({
   /** Empty when nobody has said which version it is. */
   apiVersion: z.string(),
   mappingVersion: count,
+  workload: z.string().optional(),
+  capacity: count.nullable().optional(),
   credential: z.enum(['set', 'missing', 'not_needed']),
 })
 export type Provider = z.infer<typeof Provider>
@@ -204,7 +206,7 @@ export const Benchmark = z.object({
   setAside: count,
   providers: z.array(ProviderMetrics),
   /** When `first` fails the checks, how often `then` has a usable result for the same input. */
-  recovery: z.array(z.object({ first: id, then: id, usable: Rate })),
+  recovery: z.array(z.object({ first: id, then: id, usable: Rate, calls: count.optional(), spendMicros: count.optional() })),
   checks: z.array(z.object({ id, label: z.string(), results: z.array(z.object({ providerId: id, passed: Rate })) })),
   warnings: z.array(z.string()),
 })
@@ -219,7 +221,8 @@ export const Run = z.object({
   specVersion: count,
   status: RunStatus,
   /** Set when stopped. */
-  stopReason: z.enum(['cancelled', 'spend_cap']).nullable(),
+  stopReason: z.enum(['cancelled', 'spend_cap', 'call_cap']).nullable(),
+  callCap: count.optional(),
   spendCap: usd,
   startedAt: date,
   finishedAt: date.nullable(),
@@ -289,7 +292,7 @@ export const Measured = z.object({
 })
 export type Measured = z.infer<typeof Measured>
 
-export const Limit = z.enum(['usable', 'cost', 'deadline'])
+export const Limit = z.enum(['usable', 'cost', 'deadline', 'capacity'])
 export type Limit = z.infer<typeof Limit>
 
 export const Candidate = z.object({
@@ -335,6 +338,7 @@ export const PolicyDocument = z.object({
   })),
   cost_assumptions: z.array(z.object({ provider: z.string(), usd_per_call: usd, charges_failures: z.boolean() })),
   constraints: z.object({
+    monthly_call_limits: z.record(z.string(), count).optional(),
     objective: z.string(), min_usable_share: share, max_usd_per_1000: usd.nullable(), deadline_ms: z.number().nullable(), max_calls: count,
   }),
   status: PolicyStatus,
@@ -461,7 +465,7 @@ export interface Backend {
   createEvaluation(projectId: string, request: NewEvaluation): Promise<Evaluation>
   getEvaluation(id: string, signal?: AbortSignal): Promise<Evaluation>
   /** Starts paid calls. `spendCap` is the most the user agreed to spend. */
-  startRun(evaluationId: string, spendCap: number): Promise<Run>
+  startRun(evaluationId: string, spendCap: number, callCap?: number): Promise<Run>
   getRun(id: string, signal?: AbortSignal): Promise<Run>
   cancelRun(id: string): Promise<Run>
   getCases(runId: string, signal?: AbortSignal): Promise<Cases>

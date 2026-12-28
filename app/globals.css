@@ -529,6 +529,74 @@ legend { padding: 0; margin-bottom: 0.4rem; font-weight: 600; }
   .compare td { min-width: 9rem; }
 }
 @media (pointer: coarse) { .button.small, .tabs :is(a, button), .chips button, .pick { min-height: 2.75rem; } }
+
+/* Workflow planner uses the workspace's surfaces, typography and route colors. */
+.page.workflow-page { width: min(76rem, 100% - 3rem); }
+.workflow-tabs { margin-block: 1.4rem 0.8rem; }
+.workflow { display: grid; min-width: 0; gap: 1rem; margin-block: 1rem 1.5rem; }
+.workflow-board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 0.39fr); gap: 0.85rem; }
+.workflow-canvas, .workflow-cost { min-width: 0; border: 1px solid var(--line); background: var(--panel); }
+.workflow-canvas > header { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.85rem 1rem; border-bottom: 1px solid var(--line); }
+.workflow-canvas .head { display: flex; align-items: center; gap: 0.45rem; }
+.workflow-canvas .failure, .workflow-notice { margin: 0.7rem; }
+.workflow-cost { display: grid; align-content: start; gap: 0.85rem; padding: 1.1rem; }
+.workflow-cost .head, .workflow-canvas .head { font-size: 1.1rem; }
+.workflow-total { font-family: var(--head); font-size: clamp(1.8rem, 3.2vw, 2.8rem); letter-spacing: -0.035em; line-height: 1.05; }
+.workflow-props { margin-top: 0.7rem; }
+.workflow-props > div { grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem; border-top: 1px solid var(--line); }
+.workflow-props dd { text-align: right; font-variant-numeric: tabular-nums; }
+.workflow-map { position: relative; height: 28rem; min-width: 40rem; background: radial-gradient(var(--line) 1px, transparent 1px) 0 0 / 1rem 1rem, var(--black); }
+.workflow-map[data-adding=true] { box-shadow: inset 0 0 0 2px var(--glow); }
+.graph-wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.workflow-wire { fill: none; stroke: var(--glow); stroke-width: 1.5; }
+.workflow-arrow { fill: var(--glow); }
+.workflow-node { position: absolute; width: 26%; height: 26%; padding: 0.55rem 0.75rem; transform: translate(-50%, -50%); border: 1px solid var(--edge); background: var(--raised); overflow-wrap: anywhere; cursor: grab; user-select: none; touch-action: none; line-height: 1.25; }
+.workflow-node[data-active='true'] { border-color: var(--glow); }
+.workflow-node[data-active='false'] h3 { color: var(--quiet); }
+.workflow-node[data-moving=true] { cursor: grabbing; z-index: 3; box-shadow: 0 4px 20px #0006; }
+.workflow-node[data-target=true] { outline: 2px dashed var(--mark); outline-offset: 3px; }
+.workflow-node[data-over=true], .workflow-node[data-target=true]:hover { background: var(--deep); }
+.graph-tools, .source-tray { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; padding: 0.7rem 1rem; border-bottom: 1px solid var(--line); }
+.graph-tools .hint { flex: 1 1 14rem; font-size: 0.86rem; }
+.graph-tools svg, .source-tray svg, .workflow-node svg { width: 1rem; height: 1rem; }
+.move-node, .remove-source { display: inline-flex; align-items: center; gap: 0.2rem; padding: 0; background: none; border: 0; color: var(--quiet); }
+.move-node { touch-action: none; cursor: grab; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; }
+.remove-source { position: absolute; top: 0.25rem; right: 0.25rem; padding: 0.35rem; }
+.remove-source:hover, .move-node:hover { color: var(--glow); }
+.wire-handle { position: absolute; right: 0; top: 50%; transform: translate(50%, -50%); padding: 0; width: 1.9rem; height: 1.9rem; border: none; background: transparent; cursor: crosshair; touch-action: none; }
+.wire-handle::before { content: ""; display: block; width: 0.8rem; height: 0.8rem; background: var(--mark); margin: auto; border-radius: 50%; box-shadow: 0 0 0 3px var(--black); }
+.wire-handle:hover::before, .wire-handle[aria-pressed=true]::before { background: var(--white); box-shadow: 0 0 0 3px var(--hot); }
+.wire-target { position: absolute; inset: 0; width: 100%; background: transparent; border: none; }
+.workflow-node h3 { margin-block: 0.25rem; font-size: 0.95rem; }
+.workflow-node p, .workflow-node .pick { font-size: 0.85rem; }
+.workflow-node select { min-height: 2rem; padding-block: 0.25rem; font-size: 0.85rem; }
+.workflow-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.45rem; }
+.workflow-ask label { grid-column: 1 / -1; }
+.workflow-options { display: grid; gap: 0.35rem; padding: 0; margin-top: 0.35rem; list-style: none; }
+.workflow-options li { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem 1.4rem; padding: 0.8rem; background: var(--raised); }
+.workflow-options li > div { flex: 1 1 20rem; }
+.workflow-options p { margin-top: 0.25rem; }
+.workflow-options li > div { min-width:0; overflow-wrap:anywhere; }
+.study-graph { width: 100%; min-width: 0; }
+.source-tray button { display: flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.6rem; border: 1px solid var(--edge); color: var(--white); background: var(--raised); font-size: 0.9rem; line-height: 1.2; }
+.source-tray button[aria-pressed=false] { cursor: grab; touch-action: none; }
+.source-tray button[aria-pressed=true], .source-tray button:hover { border-color: var(--mark); background: var(--deep); }
+.source-tray button svg, .source-tray button small { color: var(--glow); }
+.empty-drop, .add-preview { pointer-events: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 1rem; border: 1px dashed var(--edge); color: var(--pale); text-align: center; }
+.add-preview { background: var(--deep); border-color: var(--mark); color: var(--white); z-index: 4; }
+.inline-key { margin: 0.7rem; }
+.study-graph [inert] { opacity: 0.55; }
+.agent-steps { margin: 0; padding: 0 0 0 1rem; border-left: 2px solid var(--mark); list-style: none; }
+.agent-steps li + li { margin-top: 0.6rem; }
+.agent-steps strong { font-size: 0.9rem; color: var(--glow); }
+@media (max-width: 1024px) {
+  .workflow-board { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .workflow-ask { grid-template-columns: minmax(0, 1fr); }
+  .workflow-ask button { justify-self: start; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, ::before, ::after { animation: none !important; transition: none !important; }

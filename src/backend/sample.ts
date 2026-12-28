@@ -6,7 +6,7 @@ import type { Backend } from './contract.ts'
 export function createSampleBackend(options: Partial<Options> = {}): Backend {
   // Built on first use, so opening the site with another backend costs nothing.
   let service: Service | undefined
-  const use = async () => (service ??= createService({ host: 'https://fake-apis.example', storage: sessionStorage, ...options }))
+  const use = async () => (service ??= createService({ host: 'https://fake-apis.example', storage: options.storage ?? globalThis.sessionStorage, ...options }))
   // Copies go out, so a screen can't change what is stored.
   const ask = async <T>(from: (s: Service) => T | Promise<T>): Promise<T> => structuredClone(await from(await use()))
   return {

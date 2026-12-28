@@ -18,7 +18,7 @@ function measureProvider(spec: Spec, providerId: string, list: Seen[]): Provider
 
   const fields = spec.fields.map((f) => {
     const filled = answered.filter((x) => !x.seen.missing.includes(f.id))
-    const checkable = filled.filter((x) => testable(x.input.truth, f.id))
+    const checkable = filled.filter((x) => f.compare !== 'any' && testable(x.input.truth, f.id))
     return { fieldId: f.id, filled: rate(filled.length, list.length), correct: share(checkable, (x) => !x.seen.wrong.includes(f.id)) }
   })
   const steps = Math.min(40, times.length)
@@ -65,10 +65,13 @@ export function measure(spec: Spec, cases: CaseRecord[], provenance: Benchmark['
     provenance, inputs: matched.length, setAside: spec.holdout, providers, warnings,
     recovery: spec.providers.flatMap((a) => spec.providers.filter((b) => b.id !== a.id).map((b) => {
       const failed = matched.filter((c) => !c.observations.find((o) => o.providerId === a.id)!.passedChecks)
-      return { first: a.id, then: b.id, usable: rate(failed.filter((c) => c.observations.find((o) => o.providerId === b.id)!.outcome === 'usable').length, failed.length) }
+      const fallback = failed.map(c => c.observations.find(o => o.providerId === b.id)!)
+      return { first: a.id, then: b.id, usable: rate(fallback.filter(o => o.outcome === 'usable').length, failed.length),
+        calls: fallback.reduce((n, o) => n + o.attempts.length, 0),
+        spendMicros: fallback.reduce((n, o) => n + toMicros(o.cost), 0) }
     })),
     checks: [
-      check('readable', 'The response is readable JSON', (x) => answered(x) || x.seen.outcome === 'malformed', answered),
+      check('readable', 'The response matches its expected format', (x) => answered(x) || x.seen.outcome === 'malformed', answered),
       check('required', 'Every required field has a value', answered, (x) => !required.some((f) => x.seen.missing.includes(f))),
       ...(numbers.length ? [check('numbers', 'Number fields hold numbers', answered, (x) => !numbers.some((f) => x.seen.missing.includes(f)))] : []),
       check('in-time', 'It answers before the timeout', () => true, (x) => x.seen.outcome !== 'timeout'),

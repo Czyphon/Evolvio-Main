@@ -6,8 +6,13 @@ import { ms, price } from '../format.ts'
 import { Failure, Loading } from '../ui/bits.tsx'
 import { useLoad, useWorkspace } from './hooks.ts'
 import { ProviderForm } from './ProviderForm.tsx'
+import { Catalog } from './Studio.tsx'
 
 export function Providers() {
+  return useWorkspace().connection.kind === 'studio' ? <Catalog /> : <OtherProviders />
+}
+
+function OtherProviders() {
   const { changes, changed } = useWorkspace()
   const { data, error, retry } = useLoad(`providers/${changes}`, (b, signal) => b.listProviders(signal))
   const [adding, setAdding] = useState(false), [added, setAdded] = useState<string>()

@@ -33,7 +33,7 @@ export function createHttpBackend(baseUrl: string): Backend {
     throw new BackendError(`The backend sent something this site can’t read. At "${issue.path.join('.') || 'the top level'}": ${issue.message}`, 'bad_response')
   }
 
-  const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
+  const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined && base !== '/api/demo' ? undefined : JSON.stringify(body ?? {}) })
   const at = (kind: string, id: string, rest = '') => `/${kind}/${encodeURIComponent(id)}${rest}`
 
   return {
@@ -45,7 +45,7 @@ export function createHttpBackend(baseUrl: string): Backend {
     listEvaluations: async (project, signal) => (await call(at('projects', project, '/evaluations'), z.object({ evaluations: z.array(EvaluationSummary) }), { signal })).evaluations,
     createEvaluation: (project, request) => call(at('projects', project, '/evaluations'), Evaluation, post(request)),
     getEvaluation: (id, signal) => call(at('evaluations', id), Evaluation, { signal }),
-    startRun: (id, spendCap) => call(at('evaluations', id, '/runs'), Run, post({ spendCap })),
+    startRun: (id, spendCap, callCap) => call(at('evaluations', id, '/runs'), Run, post({ spendCap, callCap })),
     getRun: (id, signal) => call(at('runs', id), Run, { signal }),
     cancelRun: (id) => call(at('runs', id, '/cancel'), Run, post()),
     getCases: (id, signal) => call(at('runs', id, '/cases'), Cases, { signal }),

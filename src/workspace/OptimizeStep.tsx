@@ -107,14 +107,17 @@ function Recommendation({ result, spec, onAdjust, children }: { result: Optimiza
   )
 }
 const MISS: Record<Limit, (c: Candidate, g: Goal) => string> = {
+  capacity: () => 'Projected calls exceed a provider’s monthly capacity.',
   usable: (_, g) => `The target is ${pct(g.minUsable)}.`,
   cost: (_, g) => `The spending limit is ${usd(g.maxCostPer1k!)}.`,
   deadline: (c, g) => `Only ${pct(share(c.measured.onTime!))} are answered within ${ms(g.deadlineMs)}.`,
 }
 const NEAREST: Record<Limit, (n: number) => string> = {
+  capacity: () => 'Review provider capacity',
   usable: (n) => `Lower the target to ${pct(Math.floor(n * 200) / 200)}`, cost: (n) => `Raise the spending limit to ${usd(n)}`, deadline: (n) => `Allow ${ms(n)}`,
 }
 const APPLY: Record<Limit, (n: number) => Partial<Goal>> = {
+  capacity: () => ({}),
   usable: (n) => ({ minUsable: Math.floor(n * 200) / 200 }), cost: (n) => ({ maxCostPer1k: n }), deadline: (n) => ({ deadlineMs: n }),
 }
 

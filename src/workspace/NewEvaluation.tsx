@@ -1,4 +1,6 @@
 'use client'
+import Link from 'next/link'
+import { requestPreview, useStudio, type Workload, type LiveStudy } from './Studio.tsx'
 import { Check, FileUp, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from 'react'
@@ -10,33 +12,53 @@ import { FileError, guessColumns, lookupsIn, MAX_BYTES, readTable, toCases, type
 import { Bullet, Failure, Loading } from '../ui/bits.tsx'
 import { useAction, useLoad, useProject, useWorkspace } from './hooks.ts'
 import { ProviderForm } from './ProviderForm.tsx'
+import { SourceGraph } from './SourceGraph.tsx'
 
 type Rule = FieldRule & { used: boolean }
 
 export function NewEvaluation() {
+  return useWorkspace().connection.kind === 'studio' ? <StudioEvaluation /> : <Builder />
+}
+
+function StudioEvaluation() {
+  const { data, error, retry } = useStudio()
+  const [group, setGroup] = useState('')
+  if (error) return <Failure message={error} onRetry={retry} />
+  if (!data) return <Loading what="workloads" />
+  const query = new URLSearchParams(location.search)
+  const workload = data.workloads.find(w => w.id === (group || query.get('workload'))) ?? data.workloads[0]
+  return <Builder key={workload.id} data={data} workload={workload} onGroup={setGroup} onKeySaved={retry} params={group ? undefined : query} />
+}
+
+function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveStudy; workload?: Workload; onGroup?: (value: string) => void; onKeySaved?: () => void; params?: URLSearchParams }) {
+  const standard = workload?.fields ?? STANDARD_FIELDS
+  const compatible = data?.providers.filter(p => p.workload === workload?.id && p.credential !== 'missing') ?? []
+  const requested = params?.get('providers')?.split(',') ?? []
+  const demo = workload && { name: 'Example inputs', table: { columns: workload.lookups, rows: workload.examples } }
+  const initial = Number(params?.get('target'))
   const { backend, changes, changed, info } = useWorkspace(), project = useProject(), router = useRouter(), { busy, error, act } = useAction()
   const { data: providers, error: loadError, retry } = useLoad(`providers/${changes}`, (b, signal) => b.listProviders(signal))
-  const [name, setName] = useState(''), [useCase, setUseCase] = useState(''), [monthly, setMonthly] = useState('10000')
-  const [chosen, setChosen] = useState<string[]>([])
-  const [file, setFile] = useState<{ name: string; table: Table }>(), [columns, setColumns] = useState<Columns>()
-  const [aside, setAside] = useState(0.3), [splitBy, setSplitBy] = useState<Request['splitBy']>('entity'), [allowed, setAllowed] = useState(false)
-  const [rules, setRules] = useState<Rule[]>(() => STANDARD_FIELDS.map((f) => ({ ...f, used: true }))), [verify, setVerify] = useState(true)
-  const [target, setTarget] = useState(0.9), [objective, setObjective] = useState<'cost' | 'quality'>('cost'), [cost, setCost] = useState(''), [deadline, setDeadline] = useState('')
+  const [name, setName] = useState(workload?.name ?? ''), [useCase, setUseCase] = useState(''), [monthly, setMonthly] = useState(params?.get('monthly') || '10000')
+  const [chosen, setChosen] = useState<string[]>(compatible.filter(p => !requested.length || requested.includes(p.id)).slice(0, 3).map(p => p.id))
+  const [file, setFile] = useState<{ name: string; table: Table } | undefined>(demo), [columns, setColumns] = useState<Columns>()
+  const [aside, setAside] = useState(workload ? 0 : 0.3), [splitBy, setSplitBy] = useState<Request['splitBy']>('entity'), [allowed, setAllowed] = useState(false)
+  const [rules, setRules] = useState<Rule[]>(() => standard.map((f) => ({ ...f, used: true }))), [verify, setVerify] = useState(true)
+  const [target, setTarget] = useState(initial >= 50 && initial <= 100 ? initial / 100 : 0.9), [objective, setObjective] = useState<'cost' | 'quality'>(params?.get('objective') === 'quality' ? 'quality' : 'cost'), [cost, setCost] = useState(''), [deadline, setDeadline] = useState('')
   const [asked, setAsked] = useState(false)
   const form = useRef<HTMLFormElement>(null)
 
   // Listed in the same order everywhere, so a provider keeps its letter and color.
-  const picked = providers?.filter((p) => chosen.includes(p.id)) ?? [], lookups = [...new Set(picked.flatMap((p) => lookupsIn(p.endpoint)))]
+  const picked = (data?.providers ?? providers)?.filter((p) => chosen.includes(p.id)) ?? [], lookups = workload?.lookups ?? [...new Set(picked.flatMap((p) => lookupsIn(p.endpoint)))]
   const lookupKey = lookups.join()
   useEffect(() => {
     if (!file) return
-    const guess = guessColumns(file.table.columns, lookups, STANDARD_FIELDS)
+    const guess = guessColumns(file.table.columns, lookups, standard)
     setColumns((old) => ({ ...guess, ...old, lookup: Object.fromEntries(lookups.map((l) => [l, old?.lookup[l] || guess.lookup[l]])) }))
   }, [file, lookupKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const known = useMemo(() => (columns ? STANDARD_FIELDS.filter((f) => columns.truth[f.id]) : []), [columns])
+  const known = useMemo(() => (columns ? standard.filter((f) => columns.truth[f.id]) : []), [columns])
   const fields = rules.filter((r) => r.used).map(({ used: _used, ...f }) => f), required = fields.filter((f) => f.required)
   const checks = verify && known.length > 0
-  const parsed = useMemo(() => (file && columns ? toCases(file.table, columns, STANDARD_FIELDS) : undefined), [file, columns])
+  const parsed = useMemo(() => (file && columns ? toCases(file.table, columns, standard) : undefined), [file, columns])
   const segments = useMemo(() => { const m = new Map<string, number>(); for (const c of parsed?.cases ?? []) m.set(c.segment, (m.get(c.segment) ?? 0) + 1); return [...m].sort() }, [parsed])
   const total = parsed?.cases.length ?? 0, most = picked.reduce((sum, p) => sum + p.pricePerCall, 0) * total
   const smallest = Math.min(...segments.map(([, n]) => Math.round(n * (1 - aside))))
@@ -93,23 +115,31 @@ export function NewEvaluation() {
 
   return (
     <div className="page">
-      <h1>New evaluation</h1>
+      <div className="page-head"><h1>New evaluation</h1>{workload && <Link className="button small" href="/app/assistant">Ask the assistant</Link>}</div>
+      {data && workload && <div className="stack spaced">
+        <label className="form-field">Workload<select value={workload.id} onChange={e => onGroup?.(e.target.value)}>{data.workloads.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        <SourceGraph providers={data.providers} workload={workload} requested={requested} vault={data.vault}
+          picked={picked} onPick={ids => { setChosen(ids); setAllowed(false) }} onKeySaved={onKeySaved}
+          total={total} cost={most} max={info.limits.providers} />
+        <p className="hint">{workload.warning} <Link href="/app/providers">Configure keys and prices</Link></p>
+      </div>}
       <p>Saving this makes no calls. You see the exact cost next, and nothing runs until you approve it.</p>
       <form className="form" ref={form} onSubmit={submit} noValidate>
         {part(0, 'The job', (
           <div className="form-grid">
             <div className="form-field"><label htmlFor="name">Name</label><input id="name" value={name} maxLength={80} placeholder="CRM enrichment" onChange={(e) => setName(e.target.value)} /></div>
             <div className="form-field"><label htmlFor="monthly">Inputs in a normal month</label><input id="monthly" inputMode="numeric" value={monthly} onChange={(e) => setMonthly(e.target.value)} /></div>
-            <div className="form-field wide"><label htmlFor="use">What it’s for</label><input id="use" value={useCase} maxLength={300} placeholder="Fill in company details when a sales rep adds an account." onChange={(e) => setUseCase(e.target.value)} /></div>
+            <div className="form-field wide"><label htmlFor="use">What it’s for</label><input id="use" value={useCase} maxLength={300} placeholder={workload ? 'Describe where your application needs this data.' : 'Fill in company details when a sales rep adds an account.'} onChange={(e) => setUseCase(e.target.value)} /></div>
           </div>
         ))}
-        {part(1, 'Providers', <ProviderPicker providers={providers} error={loadError} retry={retry} picked={picked} max={info.limits.providers} onChange={setChosen} onAdded={(p) => { setChosen([...chosen, p.id]); changed() }} />)}
+        {part(1, 'Providers', workload ? <><p>Toggle provider nodes above to compare two or three APIs. Each receives the same inputs.</p>{picked.map(p => <div key={p.id} className="boxed"><strong>{p.name} · {price(p.pricePerCall)} per call</strong><code className="address">{requestPreview(p, parsed?.cases[0]?.input)}</code>
+        <p className="hint">First request preview · {Object.entries(p.mapping).map(([k,v]) => k + ' ← ' + v).join(' · ')}</p></div>)}</> : <ProviderPicker providers={providers} error={loadError} retry={retry} picked={picked} max={info.limits.providers} onChange={setChosen} onAdded={(p) => { setChosen([...chosen, p.id]); changed() }} />)}
         {part(2, 'Inputs', (
           <>
-            <FileChoice name={file?.name} rows={total} onTable={(n, table) => { setColumns(undefined); setFile({ name: n, table }) }} />
+            <FileChoice workload={workload} name={file?.name} rows={total} onTable={(n, table) => { setColumns(undefined); setAllowed(false); if (workload) setAside(table.rows.length >= 10 ? 0.3 : 0); setFile({ name: n, table }) }} />
             {file && columns && (
               <>
-                <ColumnChoice table={file.table} columns={columns} lookups={lookups} onChange={setColumns} />
+                <ColumnChoice standard={standard} table={file.table} columns={columns} lookups={lookups} onChange={setColumns} />
                 <p>{plural(total, 'input')}{columns.segment ? `, in ${plural(segments.length, 'segment')}: ${segments.slice(0, 6).map(([s, n]) => `${s} (${num(n)})`).join(', ')}${segments.length > 6 ? ' and more' : ''}.` : ', all treated alike.'}{parsed!.unreadable > 0 && ` ${plural(parsed!.unreadable, 'known number')} couldn’t be read, so ${parsed!.unreadable === 1 ? 'it counts' : 'they count'} as unknown.`}</p>
                 <div className="form-grid">
                   <label className="slider"><span>Set aside to test the route <output>{pct(aside, 0)}</output></span><input type="range" min="0" max="50" step="5" value={aside * 100} style={{ '--at': pct(aside * 2) } as CSSProperties} onChange={(e) => setAside(Number(e.target.value) / 100)} aria-valuetext={pct(aside, 0)} /></label>
@@ -196,7 +226,7 @@ function ProviderPicker({ providers, error, retry, picked, max, onChange, onAdde
   )
 }
 
-function FileChoice({ name, rows, onTable }: { name?: string; rows: number; onTable: (name: string, table: Table) => void }) {
+function FileChoice({ name, rows, onTable, workload }: { workload?: Workload; name?: string; rows: number; onTable: (name: string, table: Table) => void }) {
   const input = useRef<HTMLInputElement>(null), [over, setOver] = useState(false), [error, setError] = useState<string>(), [busy, setBusy] = useState(false)
   const read = async (label: string, from: () => Promise<string>) => {
     setBusy(true)
@@ -218,7 +248,7 @@ function FileChoice({ name, rows, onTable }: { name?: string; rows: number; onTa
         <p>{name ? <><strong>{name}</strong>{plural(rows, 'row')}</> : <><strong>Drop a CSV or JSON file here</strong>One row for each input, taken from real traffic.</>}</p>
         <div className="button-row">
           <button type="button" className="button small" disabled={busy} onClick={() => input.current?.click()}>{name ? 'Choose another' : 'Choose a file'}</button>
-          <button type="button" className="button small" disabled={busy} onClick={sample}>Use the sample file</button>
+          <button type="button" className="button small" disabled={busy} onClick={() => workload ? onTable('Example inputs', { columns: workload.lookups, rows: workload.examples }) : sample()}>Use the sample file</button>
         </div>
         <input ref={input} type="file" hidden accept=".csv,.json,text/csv,application/json" aria-label="File of inputs" onChange={(e) => { take(e.target.files?.[0]); e.target.value = '' }} />
       </div>
@@ -227,7 +257,7 @@ function FileChoice({ name, rows, onTable }: { name?: string; rows: number; onTa
   )
 }
 
-function ColumnChoice({ table, columns, lookups, onChange }: { table: Table; columns: Columns; lookups: string[]; onChange: (c: Columns) => void }) {
+function ColumnChoice({ standard, table, columns, lookups, onChange }: { standard: FieldRule[]; table: Table; columns: Columns; lookups: string[]; onChange: (c: Columns) => void }) {
   const pick = (id: string, label: string, value: string, none: string, set: (v: string) => void) => (
     <div className="form-field" key={id}><label htmlFor={`col-${id}`}>{label}</label><select id={`col-${id}`} value={value} onChange={(e) => set(e.target.value)}><option value="">{none}</option>{table.columns.map((c) => <option key={c}>{c}</option>)}</select></div>
   )
@@ -240,10 +270,10 @@ function ColumnChoice({ table, columns, lookups, onChange }: { table: Table; col
         {pick('date', 'Date', columns.date, 'None', (date) => onChange({ ...columns, date }))}
       </div>
       {!lookups.length && <p className="callout">Choose providers above, and this asks for the columns they need.</p>}
-      <details className="fold" open={!STANDARD_FIELDS.some((f) => columns.truth[f.id])}>
-        <summary>Known answers, for {plural(STANDARD_FIELDS.filter((f) => columns.truth[f.id]).length, 'field')}</summary>
+      <details className="fold" open={!standard.some((f) => columns.truth[f.id])}>
+        <summary>Known answers, for {plural(standard.filter((f) => columns.truth[f.id]).length, 'field')}</summary>
         <p className="quiet">Columns with values you already trust. Without them, accuracy can’t be measured.</p>
-        <div className="form-grid three">{STANDARD_FIELDS.map((f) => pick(`truth-${f.id}`, f.label, columns.truth[f.id], 'Not known', (v) => onChange({ ...columns, truth: { ...columns.truth, [f.id]: v } })))}</div>
+        <div className="form-grid three">{standard.map((f) => pick(`truth-${f.id}`, f.label, columns.truth[f.id], 'Not known', (v) => onChange({ ...columns, truth: { ...columns.truth, [f.id]: v } })))}</div>
       </details>
       <div className="scroll-x" tabIndex={0} role="group" aria-label="First rows of the file">
         <table className="database tight"><thead><tr>{table.columns.map((c) => <th scope="col" key={c}>{c}</th>)}</tr></thead><tbody>{table.rows.slice(0, 3).map((r, i) => <tr key={i}>{table.columns.map((c) => <td key={c}>{r[c]}</td>)}</tr>)}</tbody></table>

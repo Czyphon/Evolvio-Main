@@ -1,0 +1,13 @@
+.git
+.agents
+.codex
+.aws
+.next
+.evolvio
+node_modules
+.venv
+venv
+**/__pycache__
+**/*.pyc
+**/*.tsbuildinfo
+**/.env*

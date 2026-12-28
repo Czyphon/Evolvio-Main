@@ -18,8 +18,15 @@ export function createLiveRunner({ scale = 1, concurrency = 40 } = {}): LiveRunn
     const elapsed = () => (performance.now() - started) / scale
     try {
       // Redirects are refused, so an allowed address can't send a call somewhere else.
-      const res = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(Math.max(1, provider.timeoutMs * scale)) })
+      // For accelerated local fixtures, avoid scaling socket setup and scheduler delays.
+      const timeout = scale < 1 ? Math.max(750, Math.ceil(provider.timeoutMs * scale)) : provider.timeoutMs
+      const res = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(timeout) })
       const body = (await res.text()).slice(0, MAX_BODY)
+      const simulated = scale < 1 && res.headers.get('x-evolvio-fixture-ms')
+      if (simulated && Number.isFinite(+simulated)) {
+        return +simulated > provider.timeoutMs ? { status: null, body: '', latencyMs: provider.timeoutMs } :
+          { status: res.status, body, latencyMs: +simulated }
+      }
       return { status: res.status, body, latencyMs: elapsed() }
     } catch (error) {
       if (error instanceof Error && error.name === 'TimeoutError') return { status: null, body: '', latencyMs: provider.timeoutMs }

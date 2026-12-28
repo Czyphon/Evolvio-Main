@@ -19,6 +19,7 @@ export function createFakeApis({ scale = 1 } = {}): Server {
     if (!req.headers.authorization && !req.headers['x-api-key'] && !url.searchParams.get('key')) return send(401, '{"error":"Missing key"}')
     const domain = url.searchParams.get('domain') ?? '', at = `${id}/${domain}`
     const response = answer(id, domain, limited.delete(at) ? 2 : 1)
+    if (scale < 1) res.setHeader('x-evolvio-fixture-ms', response.latencyMs)
     if (response.status === 429) limited.add(at)
     // No status means the provider hangs: the caller has to give up by itself.
     if (response.status === null) return void req.on('close', () => res.destroy())

@@ -81,6 +81,16 @@ export const replayAll = (spec: Spec, cases: readonly CaseRecord[], routes: Rout
 
 export type Found = Omit<Optimization, 'runId' | 'policy'>
 
+export function exceedsCapacity(spec: Spec, cells: Replay[], selected: Route[]) {
+  const total = cells.reduce((sum, cell) => sum + cell.inputs, 0)
+  return spec.providers.some(p => {
+    if (p.capacity == null) return false
+    const calls = cells.reduce((sum, cell, index) => sum + (selected[index].first === p.id ? cell.inputs :
+      selected[index].then === p.id ? cell.usedSecond : 0), 0)
+    return calls * spec.monthlyInputs > total * p.capacity
+  })
+}
+
 export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal): Found {
   // The set-aside inputs never get this far, so they can't influence the choice.
   const training = cases.filter((c) => c.split === 'training')
@@ -93,6 +103,7 @@ export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal): 
   // A choice is one route per segment, stored as digits of a number in base `routes.length`.
   const size = routes.length ** groups.length
   const usable = new Int32Array(size), micros = new Float64Array(size)
+  const over = new Uint8Array(size)
   const each = (visit: (choice: number, pick: number[]) => void) => {
     const pick = groups.map(() => 0)
     for (let choice = 0; choice < size; choice++) {
@@ -101,6 +112,9 @@ export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal): 
     }
   }
   each((choice, pick) => pick.forEach((r, s) => { usable[choice] += table[s][r].usable; micros[choice] += table[s][r].micros }))
+  if (spec.providers.some(p => p.capacity != null)) each((choice, pick) => {
+    over[choice] = +exceedsCapacity(spec, pick.map((r,s) => table[s][r]), pick.map(r => routes[r]))
+  })
   const onTimeAt = (limit: number) => {
     const cells = table.map((row) => row.map((r) => within(r.times, limit)))
     const count = new Int32Array(size)
@@ -112,7 +126,9 @@ export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal): 
     const pick = digits(choice)
     const measured = toMeasured(merge(pick.map((r, s) => table[s][r])), goal, spec.monthlyInputs)
     const ids = pick.map((r) => routeId(routes[r]))
-    return { id: ids.join('|'), routes: Object.fromEntries(spec.segments.map((s, i) => [s.id, routes[pick[i]]])), measured, misses: missesOf(measured, goal) }
+    const misses = missesOf(measured, goal)
+    if (over[choice]) misses.push('capacity')
+    return { id: ids.join('|'), routes: Object.fromEntries(spec.segments.map((s, i) => [s.id, routes[pick[i]]])), measured, misses }
   }
   const calls = (choice: number) => digits(choice).reduce((n, r) => n + (routes[r].then ? 2 : 1), 0)
 
@@ -126,6 +142,7 @@ export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal): 
   const pickBest = (order: typeof cheaper, limits: { usable?: boolean; cost?: boolean; time?: Int32Array | null }) => {
     let best = -1
     for (let c = 0; c < size; c++) {
+      if (over[c]) continue
       if (limits.usable && usable[c] < needUsable) continue
       if (limits.cost && micros[c] > maxMicros) continue
       if (limits.time && limits.time[c] < needOnTime) continue
@@ -140,6 +157,7 @@ export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal): 
   let shown = chosen
   if (shown < 0) shown = pickBest(better, { cost: true, time: onTime })
   if (shown < 0) shown = pickBest(better, {})
+  if (shown < 0) shown = 0
 
   const nearest: Found['nearest'] = []
   if (chosen < 0) {

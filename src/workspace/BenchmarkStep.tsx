@@ -14,7 +14,7 @@ export function BenchmarkStep({ evaluation, run, reload }: Followed) {
   const { spec } = evaluation
   if (!run) return <NotYet title="Not run yet" text="Every provider gets the same inputs, and every attempt is recorded, including the ones that fail." href={`/app/evaluations/${evaluation.id}/setup`} action="Review and run" />
   if (isActive(run.status)) return <Running run={run} spec={spec} reload={reload} />
-  if (run.status === 'failed' || !run.benchmark) return <><Failure message={run.error ?? 'The run ended without any results.'} /><NotYet title="No results" text="Nothing was measured. You can start the run again." href={`/app/evaluations/${evaluation.id}/setup`} action="Run it again" /></>
+  if (run.status === 'failed' || !run.benchmark) return <><Failure message={run.error ?? (run.stopReason === 'cancelled' ? 'Cancelled' : 'Stopped at the approved call or spending limit.')} /><NotYet title="Incomplete benchmark" text={`${run.progress.callsDone} calls recorded. See Evidence for attempts. A route requires a complete benchmark.`} href={`/app/evaluations/${evaluation.id}/setup`} action="Review and run" /></>
   return (
     <>
       {run.status === 'stopped' && (
@@ -45,7 +45,7 @@ function Running({ run, spec, reload }: { run: Run; spec: Spec; reload: () => vo
         ))}
         <div className="plate-row">
           <dt>Spent</dt>
-          <dd><Cells parts={[{ share: Math.min(1, progress.spend / run.spendCap) }]} /><span className="count"><strong>{usd(progress.spend)}</strong> of {usd(run.spendCap)} allowed</span></dd>
+          <dd><Cells parts={[{ share: run.spendCap ? Math.min(1, progress.spend / run.spendCap) : 0 }]} /><span className="count"><strong>{usd(progress.spend)}</strong> of {usd(run.spendCap)} allowed</span></dd>
         </div>
       </dl>
       {error && <Failure message={error} />}

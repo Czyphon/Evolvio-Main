@@ -9,6 +9,7 @@ import { messageOf, useWorkspace, WorkspaceProvider } from './hooks.ts'
 import { QuickFind } from './QuickFind.tsx'
 
 const NAV = [
+  { href: '/app/new', name: 'New evaluation', Icon: Plus },
   { href: '/app', name: 'Evaluations', Icon: ListChecks },
   { href: '/app/providers', name: 'Providers', Icon: Server },
   { href: '/app/connection', name: 'Connection', Icon: Plug },
@@ -54,15 +55,16 @@ function Connected({ connection, connect, children }: { connection: Connection; 
     : <Loading what="your workspace" />
   return (
     <WorkspaceProvider value={workspace}>
-      <Frame body={body} side={info && <Side onFind={() => setFinding(true)} />} />
+      <Frame body={body} find={info && (() => setFinding(true))} side={info && <Side />} />
       {finding && info && <QuickFind onClose={() => setFinding(false)} />}
     </WorkspaceProvider>
   )
 }
 
-function Frame({ body, side }: { body: ReactNode; side?: ReactNode }) {
+function Frame({ body, find, side }: { body: ReactNode; find?: () => void; side?: ReactNode }) {
   const path = usePathname()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(false), [mac, setMac] = useState(false)
+  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.userAgent)), [])
   const main = useRef<HTMLElement>(null), first = useRef(true)
   useEffect(() => {
     setOpen(false)
@@ -79,7 +81,7 @@ function Frame({ body, side }: { body: ReactNode; side?: ReactNode }) {
             <button type="button" className="icon-button menu" aria-expanded={open} aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(!open)}>{open ? <X /> : <Menu />}</button>
           </div>
           <div className="sidebar-body">
-            <Link className="button primary" href="/app/new"><Plus aria-hidden />New evaluation</Link>
+            {find && <button type="button" className="side-item find" onClick={find}><Search aria-hidden />Find<kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd></button>}
             <nav aria-label="Main">
               {NAV.map(({ href, name, Icon }) => (
                 <Link key={href} className="side-item" href={href} aria-current={path === href ? 'page' : undefined}><Icon aria-hidden />{name}</Link>
@@ -94,12 +96,10 @@ function Frame({ body, side }: { body: ReactNode; side?: ReactNode }) {
   )
 }
 
-function Side({ onFind }: { onFind: () => void }) {
+function Side() {
   const { backend, connection, info, changes } = useWorkspace()
   const path = usePathname()
   const [recent, setRecent] = useState<EvaluationSummary[]>([])
-  const [mac, setMac] = useState(false)
-  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.userAgent)), [])
   // The evaluations page reports errors. Here a failed load just shows no shortcuts.
   useEffect(() => {
     const stop = new AbortController()
@@ -108,11 +108,10 @@ function Side({ onFind }: { onFind: () => void }) {
   }, [backend, info, path, changes])
   return (
     <>
-      <button type="button" className="side-item" onClick={onFind}><Search aria-hidden />Find<kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd></button>
       {recent.length > 0 && (
-        <nav aria-label="Recent evaluations" className="recent">
+        <nav aria-label="Recent evaluations">
           <h2>Recent</h2>
-          {recent.map((e) => <Link key={e.id} className="side-item" href={`/app/evaluations/${e.id}`} aria-current={path.startsWith(`/app/evaluations/${e.id}`) ? 'page' : undefined}><i className={`stop ${e.result}`} aria-hidden="true" /><span>{e.name}</span></Link>)}
+          {recent.map((e) => <Link key={e.id} className="side-item" href={`/app/evaluations/${e.id}`} aria-current={path.startsWith(`/app/evaluations/${e.id}`) ? 'page' : undefined}><i className={`dot ${e.result}`} aria-hidden="true" /><span>{e.name}</span></Link>)}
         </nav>
       )}
       <SourceNote backend={backend} connection={connection} info={info} />

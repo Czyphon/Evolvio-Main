@@ -7,11 +7,11 @@ import { useWidth } from './measure.ts'
 
 type Mark = 'usable' | 'returned' | 'nothing'
 const markOf = (o: Observation): Mark => (o.outcome === 'usable' ? 'usable' : ['wrong_value', 'missing_field', 'unverified'].includes(o.outcome) ? 'returned' : 'nothing')
-const RADIUS: Record<Mark, number> = { usable: 0.4, returned: 0.32, nothing: 0.1 }
-/** Many circles as one path, so a thousand inputs draw instantly. */
-const circles = (spots: { x: number; y: number }[], r: number) => spots.map(({ x, y }) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('')
+const HALF: Record<Mark, number> = { usable: 5.5, returned: 4.8, nothing: 5 }
+/** Many squares as one path, so a thousand inputs draw instantly. */
+const squares = (spots: { x: number; y: number }[], r: number) => spots.map(({ x, y }) => `M${x - r} ${y - r}h${2 * r}v${2 * r}h${-2 * r}z`).join('')
 
-/** One dot per input, and the same input in the same place for every provider. Gaps that don't
+/** One square per input, and the same input in the same place for every provider. Gaps that don't
  *  line up are the reason a second provider helps. */
 export function MatchedField({ cases, spec, onOpen }: { cases: CaseRecord[]; spec: Spec; onOpen: (id: string) => void }) {
   const [ref, width] = useWidth<HTMLDivElement>()
@@ -36,7 +36,7 @@ export function MatchedField({ cases, spec, onOpen }: { cases: CaseRecord[]; spe
   const paths = useMemo(() => spec.providers.map((p) => {
     const by: Record<Mark, { x: number; y: number }[]> = { usable: [], returned: [], nothing: [] }
     ordered.forEach((c, i) => { const o = c.observations.find((x) => x.providerId === p.id); if (o) by[markOf(o)].push(spots[i]) })
-    return { counts: by, d: Object.fromEntries((Object.keys(by) as Mark[]).map((k) => [k, circles(by[k], RADIUS[k] * pitch)])) as Record<Mark, string> }
+    return { counts: by, d: Object.fromEntries((Object.keys(by) as Mark[]).map((k) => [k, squares(by[k], HALF[k])])) as Record<Mark, string> }
   }), [ordered, spots, spec])
 
   const point = (e: PointerEvent<SVGSVGElement>) => {
@@ -61,10 +61,10 @@ export function MatchedField({ cases, spec, onOpen }: { cases: CaseRecord[]; spe
               <h3><ProviderName slot={slot} name={p.name} /><span>{num(paths[slot].counts.usable.length)} usable</span></h3>
               <svg width={cols * pitch} height={height} onPointerMove={point} onClick={() => picked && onOpen(picked.id)} aria-hidden="true">
                 {labels.map((l) => <text key={l.text} x="1" y={l.y}>{l.text}</text>)}
-                <path className={`dot-usable line-${slot}`} d={paths[slot].d.usable} />
-                <path className={`dot-returned line-${slot}`} d={paths[slot].d.returned} />
-                <path className="dot-nothing" d={paths[slot].d.nothing} />
-                {at !== undefined && spots[at] && <circle className="dot-picked" cx={spots[at].x} cy={spots[at].y} r={pitch * 0.72} />}
+                <path className={`mark-usable line-${slot}`} d={paths[slot].d.usable} />
+                <path className={`mark-returned line-${slot}`} d={paths[slot].d.returned} />
+                <path className="mark-nothing" d={paths[slot].d.nothing} />
+                {at !== undefined && spots[at] && <rect className="mark-picked" x={spots[at].x - 7.5} y={spots[at].y - 7.5} width="15" height="15" />}
               </svg>
             </div>
           ))}
@@ -74,7 +74,7 @@ export function MatchedField({ cases, spec, onOpen }: { cases: CaseRecord[]; spe
         <ul className="legend">
           <li><i className="key usable" />Usable</li><li><i className="key returned" />Answered, but wrong or incomplete</li><li><i className="key nothing" />No answer</li>
         </ul>
-        <p aria-live="polite">{picked ? <><strong>{picked.id}</strong>{spec.providers.map((p) => { const o = picked.observations.find((x) => x.providerId === p.id); return <span key={p.id}>{p.name}: {o ? OUTCOME_TEXT[o.outcome].toLowerCase() : 'not called'}</span> })}</> : 'Point at a dot to follow one input across providers. Select it to see the evidence.'}</p>
+        <p aria-live="polite">{picked ? <><strong>{picked.id}</strong>{spec.providers.map((p) => { const o = picked.observations.find((x) => x.providerId === p.id); return <span key={p.id}>{p.name}: {o ? OUTCOME_TEXT[o.outcome].toLowerCase() : 'not called'}</span> })}</> : 'Point at a square to follow one input across providers. Select it to see the evidence.'}</p>
       </figcaption>
     </figure>
   )

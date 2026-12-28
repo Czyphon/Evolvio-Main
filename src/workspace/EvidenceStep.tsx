@@ -1,14 +1,15 @@
 'use client'
-import { Check, Download, HelpCircle, X } from 'lucide-react'
+import { Download, X } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Outcome, type CaseRecord, type Evaluation, type Policy, type Run, type Spec } from '../backend/contract.ts'
 import { download, evidenceCsv, fileName, reportJson } from '../exports.ts'
 import { ATTEMPT_TEXT, day, ms, num, OUTCOME_TEXT, pct, plural, price, share, signed, usd } from '../format.ts'
-import { Failure, Loading, ProviderName, RateView } from '../ui/bits.tsx'
-import { RouteLine, routeText, slotsOf } from '../ui/RouteLine.tsx'
+import { Block, Failure, Loading, ProviderName, RateView } from '../ui/bits.tsx'
+import { RouteLine } from '../ui/RouteLine.tsx'
+import { routeText, slotsOf } from '../ui/slots.ts'
 import { useAction, useLoad, useWorkspace, type Followed } from './hooks.ts'
-import { NextStop, NotYet } from './next.tsx'
+import { NextStep, NotYet } from './next.tsx'
 import { goalText } from './SetupStep.tsx'
 
 export function EvidenceStep({ evaluation, run, reload }: Followed) {
@@ -24,17 +25,13 @@ export function EvidenceStep({ evaluation, run, reload }: Followed) {
         </div>
       )}
       {chosen ? <Frozen key={chosen.id} id={chosen.id} status={chosen.status} evaluation={evaluation} run={run} reload={reload} />
-        : <><NextStop text={run.status === 'done' ? 'No route has been frozen, so there is nothing to test or download yet.' : 'This run stopped early, so no route can be chosen from it.'} href={`/app/evaluations/${evaluation.id}/${run.status === 'done' ? 'route' : 'setup'}`} action={run.status === 'done' ? 'Choose a route' : 'Run it again'} /><Downloads evaluation={evaluation} run={run} policy={null} /></>}
+        : <><NextStep text={run.status === 'done' ? 'No route has been frozen, so there is nothing to test or download yet.' : 'This run stopped early, so no route can be chosen from it.'} href={`/app/evaluations/${evaluation.id}/${run.status === 'done' ? 'route' : 'setup'}`} action={run.status === 'done' ? 'Choose a route' : 'Run it again'} /><Downloads evaluation={evaluation} run={run} policy={null} /></>}
       <TestCases evaluation={evaluation} run={run} tested={evaluation.policies.some((p) => p.status !== 'untested')} />
     </>
   )
 }
 
-const VERDICT = {
-  holds: { Icon: Check, title: 'The route holds up on unseen inputs', look: 'sign' },
-  missed: { Icon: X, title: 'The route missed on unseen inputs', look: 'sign blank' },
-  inconclusive: { Icon: HelpCircle, title: 'The test is too small to be sure', look: 'sign blank' },
-}
+const VERDICT = { holds: 'The route holds up on unseen inputs', missed: 'The route missed on unseen inputs', inconclusive: 'The test is too small to be sure' }
 
 function Frozen({ id, status, evaluation, run, reload }: { id: string; status: string; evaluation: Evaluation; run: Run; reload: () => void }) {
   const { backend, changed } = useWorkspace(), { busy, error, act } = useAction()
@@ -42,16 +39,25 @@ function Frozen({ id, status, evaluation, run, reload }: { id: string; status: s
   if (!policy) return loadError ? <Failure message={loadError} onRetry={retry} /> : <Loading what="the route" />
   const { spec } = evaluation, slots = slotsOf(spec.providers), v = policy.validation
   const test = () => act(async () => { await backend.validatePolicy(id); changed(); reload(); retry() })
-  const verdict = v && VERDICT[v.verdict]
   return (
     <>
-      <section className={verdict ? verdict.look : 'sign'} aria-live="polite">
-        <div className="sign-head">
-          <h2>{verdict ? <><verdict.Icon aria-hidden />{verdict.title}</> : `Version ${policy.version} is frozen`}</h2>
-          {!v && spec.holdout > 0 && <button type="button" className="button ink" disabled={busy} onClick={test}>{busy ? 'Testing' : `Test it on ${num(spec.holdout)} unseen inputs`}</button>}
+      <dl className="props">
+        <div><dt>Version</dt><dd>{policy.version}, frozen {day(policy.createdAt)}</dd></div>
+        <div><dt>Goal</dt><dd>{goalText(policy.goal)}</dd></div>
+        <div><dt>Chosen from</dt><dd>{plural(policy.measured.usable.of, 'input')}</dd></div>
+        <div><dt>Tested on</dt><dd>{v ? `${num(v.measured.usable.of)} others, ${day(v.at)}` : 'Nothing yet'}</dd></div>
+      </dl>
+      <section className={v ? `verdict ${v.verdict}` : 'verdict'} aria-live="polite">
+        <div className="page-head">
+          <h2 className="head">{v ? VERDICT[v.verdict] : `Version ${policy.version} is frozen`}</h2>
+          {!v && spec.holdout > 0 && <button type="button" className="button primary" disabled={busy} onClick={test}>{busy ? 'Testing' : `Test it on ${num(spec.holdout)} unseen inputs`}</button>}
         </div>
         {v ? v.reasons.map((r) => <p key={r}>{r}</p>)
           : <p>{spec.holdout ? 'It was chosen from inputs it has already seen. The test uses inputs that had no part in choosing it, and makes no new calls.' : 'No inputs were set aside in this evaluation, so the route can’t be tested on unseen ones. Treat it as an example, not a recommendation.'}</p>}
+        {v && <p>{v.verdict === 'holds' ? 'This shows it worked on your sample. Nothing has been switched on, and it is up to you to deploy it.' : 'Don’t deploy this version. Test more inputs, or choose a safer route.'}</p>}
+      </section>
+      {error && <Failure message={error} />}
+      <Block title="The route">
         <ul className="plans">
           {policy.segments.map((s) => {
             const unseen = v?.segments.find((x) => x.segmentId === s.segmentId)?.measured
@@ -63,24 +69,20 @@ function Frozen({ id, status, evaluation, run, reload }: { id: string; status: s
             )
           })}
         </ul>
-        {v && <p className="caution">{v.verdict === 'holds' ? 'This shows it worked on your sample. Nothing has been switched on, and it is up to you to deploy it.' : 'Don’t deploy this version. Test more inputs, or choose a safer route.'}</p>}
-      </section>
-      {error && <Failure message={error} />}
+      </Block>
       {v && <Unseen policy={policy} spec={spec} />}
-      <section className="part">
-        <h2>What this rests on</h2>
-        <dl className="basis">
+      <Block title="What this rests on">
+        <dl className="notes">
           <div><dt>Observed</dt><dd>{num(policy.measured.usable.of)} inputs chose the route{v ? `, and ${num(v.measured.usable.of)} others tested it on ${day(v.at)}` : ', and none have tested it yet'}.</dd></div>
           <div><dt>Estimated</dt><dd>About {usd((v ?? policy).measured.monthlyCost)} a month for {num(spec.monthlyInputs)} inputs, if they look like the sample and prices stay the same.</dd></div>
           <div><dt>In production</dt><dd>Nothing. Evolvio has not sent any live traffic through this route.</dd></div>
         </dl>
-      </section>
-      <section className="part">
-        <h2>The policy</h2>
-        <p>{goalText(policy.goal)}. Version {policy.version}, frozen {day(policy.createdAt)}.</p>
-        <details className="more"><summary>Policy file</summary><pre tabIndex={0}>{JSON.stringify(policy.document, null, 2)}</pre></details>
+      </Block>
+      <Block title="The policy">
+        <p>The route as a file, for whoever builds it into your system.</p>
+        <details className="fold"><summary>Policy file</summary><pre tabIndex={0}>{JSON.stringify(policy.document, null, 2)}</pre></details>
         <Downloads evaluation={evaluation} run={run} policy={policy} />
-      </section>
+      </Block>
     </>
   )
 }
@@ -90,11 +92,10 @@ function Unseen({ policy, spec }: { policy: Policy; spec: Spec }) {
   const range = (d: { low: number; high: number }, show: (n: number) => string) => `likely ${signed(d.low, show)} to ${signed(d.high, show)}`
   const points = (n: number) => `${(n * 100).toFixed(1)} points`, short = (n: number) => (n * 100).toFixed(1)
   return (
-    <section className="part">
-      <h2>Against simpler choices</h2>
+    <Block title="Against simpler choices">
       <p>All on the same {num(v.measured.usable.of)} unseen inputs. The differences show how this route compares, with the range they are likely to fall in.</p>
-      <div className="scroll" tabIndex={0} role="group" aria-label="Comparison on unseen inputs">
-        <table className="table">
+      <div className="scroll-x" tabIndex={0} role="group" aria-label="Comparison on unseen inputs">
+        <table className="database">
           <thead><tr><td /><th scope="col">Usable</th><th scope="col">Per 1,000</th><th scope="col">Slow calls</th><th scope="col">This route’s cost</th><th scope="col">This route’s usable results</th></tr></thead>
           <tbody>
             <tr className={v.verdict === 'holds' ? 'current' : 'current off'}><th scope="row">This route<span>Version {policy.version}</span></th><td><RateView rate={v.measured.usable} /></td><td><strong>{usd(v.measured.costPer1k)}</strong></td><td>{ms(v.measured.p95Ms)}</td><td /><td /></tr>
@@ -102,14 +103,14 @@ function Unseen({ policy, spec }: { policy: Policy; spec: Spec }) {
               <tr key={c.kind}>
                 <th scope="row">{routeText(c.route, slots)}<span>{c.kind === 'single' ? 'Best single provider' : 'Best fallback used everywhere'}{!c.metGoal && ', though it missed the goal'}</span></th>
                 <td><RateView rate={c.measured.usable} /></td><td><strong>{usd(c.measured.costPer1k)}</strong></td><td>{ms(c.measured.p95Ms)}</td>
-                <td><strong>{signed(c.costPer1k.value, usd)}</strong><span className="block nowrap">{range(c.costPer1k, usd)}</span></td>
-                <td><strong>{signed(c.usable.value, points)}</strong><span className="block nowrap">{range(c.usable, short)}</span></td>
+                <td><strong>{signed(c.costPer1k.value, usd)}</strong><span className="under nowrap">{range(c.costPer1k, usd)}</span></td>
+                <td><strong>{signed(c.usable.value, points)}</strong><span className="under nowrap">{range(c.usable, short)}</span></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-    </section>
+    </Block>
   )
 }
 
@@ -135,7 +136,7 @@ function TestCases({ evaluation: { spec, id }, run, tested }: { evaluation: Eval
   const { data, error, retry } = useLoad(`cases/${run.id}/${tested}`, (b, signal) => b.getCases(run.id, signal))
   const [search, setSearch] = useState(asked ?? ''), [segment, setSegment] = useState(''), [outcome, setOutcome] = useState(''), [split, setSplit] = useState('')
   const [open, setOpen] = useState(asked ?? undefined), [page, setPage] = useState(0)
-  const section = useRef<HTMLElement>(null)
+  const section = useRef<HTMLDetailsElement>(null)
   useEffect(() => { if (asked && data) section.current?.scrollIntoView({ block: 'start' }) }, [asked, data])
   useEffect(() => setPage(0), [search, segment, outcome, split])
   const matches = useMemo(() => data?.cases.filter((c) =>
@@ -144,8 +145,7 @@ function TestCases({ evaluation: { spec, id }, run, tested }: { evaluation: Eval
   const present = Outcome.options.filter((o) => data?.cases.some((c) => c.observations.some((x) => x.outcome === o)))
   const pages = Math.max(1, Math.ceil((matches?.length ?? 0) / PAGE))
   return (
-    <section className="part" ref={section} id="inputs">
-      <h2>Every input and what came back</h2>
+    <Block title="Every input and what came back" ref={section}>
       {data && data.withheld > 0 && <p>{plural(data.withheld, 'set-aside input is', 'set-aside inputs are')} hidden until a frozen route has been tested on them, so they can’t influence the choice.</p>}
       {error && <Failure message={error} onRetry={retry} />}
       {!data && !error && <Loading what="inputs" />}
@@ -157,10 +157,10 @@ function TestCases({ evaluation: { spec, id }, run, tested }: { evaluation: Eval
             <label>Any provider with<select value={outcome} onChange={(e) => setOutcome(e.target.value)}><option value="">Any result</option>{present.map((o) => <option key={o} value={o}>{OUTCOME_TEXT[o]}</option>)}</select></label>
             {data.withheld === 0 && spec.holdout > 0 && <label>Used to<select value={split} onChange={(e) => setSplit(e.target.value)}><option value="">Either</option><option value="training">Choose the route</option><option value="holdout">Test the route</option></select></label>}
           </div>
-          <p className="soft" role="status">{plural(matches.length, 'input')}</p>
+          <p className="quiet" role="status">{plural(matches.length, 'input')}</p>
           {matches.length > 0 && (
-            <div className="scroll" tabIndex={0} role="group" aria-label="Inputs">
-              <table className="table cases">
+            <div className="scroll-x" tabIndex={0} role="group" aria-label="Inputs">
+              <table className="database cases">
                 <thead><tr><th scope="col">Input</th><th scope="col">{spec.segmentBy ?? 'Segment'}</th>{spec.providers.map((p, slot) => <th scope="col" key={p.id}><ProviderName slot={slot} name={p.name} /></th>)}</tr></thead>
                 <tbody>
                   {matches.slice(page * PAGE, (page + 1) * PAGE).map((c) => <CaseRow key={`${id}/${c.id}`} c={c} spec={spec} open={open === c.id} onToggle={() => setOpen(open === c.id ? undefined : c.id)} />)}
@@ -171,7 +171,7 @@ function TestCases({ evaluation: { spec, id }, run, tested }: { evaluation: Eval
           {pages > 1 && <div className="pager"><button type="button" className="button small" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page + 1} of {num(pages)}</span><button type="button" className="button small" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</button></div>}
         </>
       )}
-    </section>
+    </Block>
   )
 }
 
@@ -188,16 +188,16 @@ function CaseRow({ c, spec, open, onToggle }: { c: CaseRecord; spec: Spec; open:
         <tr className="detail">
           <td colSpan={2 + spec.providers.length}>
             <p>Sent {Object.entries(c.input).map(([k, v]) => `${k} “${v}”`).join(', ')}. Used to {c.split === 'training' ? 'choose' : 'test'} the route.</p>
-            <table className="table">
+            <table className="database">
               <thead><tr><th scope="col">Field</th><th scope="col">Known answer</th>{spec.providers.map((p, slot) => <th scope="col" key={p.id}><ProviderName slot={slot} name={p.name} /></th>)}</tr></thead>
               <tbody>
                 {spec.fields.map((f) => (
-                  <tr key={f.id}><th scope="row">{f.label}</th><td>{c.truth?.[f.id] ?? <span className="soft">Unknown</span>}</td>
-                    {spec.providers.map((p) => { const o = seen(p.id), value = o?.values[f.id]; return <td key={p.id}>{value === null || value === undefined ? <span className="soft">Nothing</span> : <>{value}{o!.wrong.includes(f.id) && <strong className="wrong"><X aria-hidden />Wrong</strong>}</>}</td> })}
+                  <tr key={f.id}><th scope="row">{f.label}</th><td>{c.truth?.[f.id] ?? <span className="quiet">Unknown</span>}</td>
+                    {spec.providers.map((p) => { const o = seen(p.id), value = o?.values[f.id]; return <td key={p.id}>{value === null || value === undefined ? <span className="quiet">Nothing</span> : <>{value}{o!.wrong.includes(f.id) && <strong className="wrong"><X aria-hidden />Wrong</strong>}</>}</td> })}
                   </tr>
                 ))}
                 <tr><th scope="row">Attempts</th><td />
-                  {spec.providers.map((p) => <td key={p.id}>{seen(p.id)?.attempts.map((a) => <span className="block" key={a.at + a.result}>{ATTEMPT_TEXT[a.result]}{a.httpStatus !== null && ` (HTTP ${a.httpStatus})`}, {ms(a.latencyMs)}, {a.cost ? price(a.cost) : 'free'}</span>)}<span className="block soft">Mapping version {p.mappingVersion}{p.apiVersion && `, API ${p.apiVersion}`}</span></td>)}
+                  {spec.providers.map((p) => <td key={p.id}>{seen(p.id)?.attempts.map((a) => <span className="under" key={a.at + a.result}>{ATTEMPT_TEXT[a.result]}{a.httpStatus !== null && ` (HTTP ${a.httpStatus})`}, {ms(a.latencyMs)}, {a.cost ? price(a.cost) : 'free'}</span>)}<span className="under">Mapping version {p.mappingVersion}{p.apiVersion && `, API ${p.apiVersion}`}</span></td>)}
                 </tr>
               </tbody>
             </table>

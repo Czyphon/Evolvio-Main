@@ -4,7 +4,7 @@ import type { Candidate, Optimization, ProviderMetrics, Spec } from '../backend/
 import { ms, pct, share, usd } from '../format.ts'
 import { Bullet, LETTERS } from './bits.tsx'
 import { useWidth } from './measure.ts'
-import { routeText, slotsOf } from './RouteLine.tsx'
+import { routeText, slotsOf } from './slots.ts'
 
 const PAD = { top: 16, right: 20, bottom: 44, left: 52 }
 /** Round tick values that cover a range. */
@@ -80,7 +80,7 @@ export function FrontierChart({ result, spec }: { result: Optimization; spec: Sp
   return (
     <figure className="chart" ref={ref}>
       <ul className="legend">
-        <li><i className="key chosen" />{result.status === 'route_found' ? 'Recommended' : 'Closest'}</li><li><i className="key best-line" />Nothing is cheaper and better</li><li><i className="key other" />Everything else compared</li><li><b className="bullet ink">{LETTERS[0]}</b>One provider for everything</li>
+        <li><i className="key chosen" />{result.status === 'route_found' ? 'Recommended' : 'Closest'}</li><li><i className="key best-line" />Nothing is cheaper and better</li><li><i className="key other" />Everything else compared</li><li><b className="bullet">{LETTERS[0]}</b>One provider for everything</li>
       </ul>
       {width > 0 && (
         <svg width={width} height={height} onPointerMove={move} onPointerLeave={() => setHover(undefined)} role="img" aria-label={`${result.compared} choices compared. ${frontier.length} of them are not beaten on both cost and quality. The table below lists them.`}>
@@ -96,7 +96,7 @@ export function FrontierChart({ result, spec }: { result: Optimization; spec: Sp
           <circle className="chosen" cx={chosen.x} cy={chosen.y} r="10" />
           {/* On a phone there is no room beside the stop, and the heading above already says this. */}
           {(left || width > 560) && <text className="chosen-name" x={chosen.x + (left ? -17 : 17)} y={chosen.y + (left ? -12 : 28)} textAnchor={left ? 'end' : 'start'}>{pct(share(best.measured.usable))} for {usd(best.measured.costPer1k)}</text>}
-          {hover && <circle className="ring" cx={hover.x} cy={hover.y} r="15" />}
+          {hover && <circle className="ring-picked" cx={hover.x} cy={hover.y} r="15" />}
         </svg>
       )}
       <figcaption>{hover ? <><strong>{pct(share(hover.c.measured.usable))} usable for {usd(hover.c.measured.costPer1k)} per 1,000</strong>{spec.segments.map((s) => <span key={s.id}>{s.label}: {routeText(hover.c.routes[s.id], slots)}</span>)}</> : 'Point at a stop to see its routes.'}</figcaption>

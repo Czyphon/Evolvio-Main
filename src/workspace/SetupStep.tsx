@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation'
 import { useState, type FormEvent } from 'react'
 import type { FieldRule, Goal, Spec } from '../backend/contract.ts'
 import { ms, num, pct, plural, price, usd } from '../format.ts'
-import { Failure, ProviderName } from '../ui/bits.tsx'
+import { Block, Failure, ProviderName } from '../ui/bits.tsx'
 import { useAction, useWorkspace, type Followed } from './hooks.ts'
 
 export const compareText = (f: FieldRule) => (f.compare === 'any' ? 'Any value counts' : f.compare === 'exact' ? 'Same text, ignoring case and punctuation' : f.tolerance ? `Within ${pct(f.tolerance, 0)}` : 'Exactly the same number')
@@ -21,41 +21,37 @@ export function SetupStep({ evaluation, run, reload }: Followed) {
   return (
     <>
       {canRun && <Authorize evaluation={evaluation} run={run} reload={reload} />}
-      <section className="part">
-        <h2>What counts as usable</h2>
+      <Block title="What counts as usable">
         <p>{spec.acceptance === 'checks_and_truth' ? 'Every required field has a value, and each one matches the known answer.' : 'Every required field has a value. Whether the values are right is not checked.'} These rules were frozen with version {spec.version}, before any call was made.</p>
-        <div className="scroll" tabIndex={0} role="group" aria-label="Rules by field">
-          <table className="table">
+        <div className="scroll-x" tabIndex={0} role="group" aria-label="Rules by field">
+          <table className="database">
             <thead><tr><th scope="col">Field</th><th scope="col">Needed</th><th scope="col">Compared with the known answer</th>{spec.providers.map((p, slot) => <th scope="col" key={p.id}><ProviderName slot={slot} name={p.name} /></th>)}</tr></thead>
-            <tbody>{spec.fields.map((f) => <tr key={f.id}><th scope="row">{f.label}</th><td>{f.required ? 'Required' : 'Optional'}</td><td>{compareText(f)}</td>{spec.providers.map((p) => <td key={p.id}>{p.mapping[f.id] ? <code>{p.mapping[f.id]}</code> : <span className="soft">Not mapped</span>}</td>)}</tr>)}</tbody>
+            <tbody>{spec.fields.map((f) => <tr key={f.id}><th scope="row">{f.label}</th><td>{f.required ? 'Required' : 'Optional'}</td><td>{compareText(f)}</td>{spec.providers.map((p) => <td key={p.id}>{p.mapping[f.id] ? <code>{p.mapping[f.id]}</code> : <span className="quiet">Not mapped</span>}</td>)}</tr>)}</tbody>
           </table>
         </div>
-      </section>
-      <section className="part">
-        <h2>Goal</h2>
+      </Block>
+      <Block title="Goal">
         <p>{goalText(spec.goal)}.</p>
-        <p className="soft">Monthly costs are estimated for {plural(spec.monthlyInputs, 'input')} a month, split across segments the way the sample is.</p>
-      </section>
-      <section className="part">
-        <h2>Providers</h2>
-        <div className="scroll" tabIndex={0} role="group" aria-label="Providers">
-          <table className="table">
+        <p className="quiet">Monthly costs are estimated for {plural(spec.monthlyInputs, 'input')} a month, split across segments the way the sample is.</p>
+      </Block>
+      <Block title="Providers">
+        <div className="scroll-x" tabIndex={0} role="group" aria-label="Providers">
+          <table className="database">
             <thead><tr><th scope="col">Provider</th><th scope="col" className="n">Per call</th><th scope="col">Failed calls</th><th scope="col" className="n">Timeout</th><th scope="col">Key</th><th scope="col">API version</th></tr></thead>
             <tbody>{spec.providers.map((p, slot) => <tr key={p.id}><th scope="row"><ProviderName slot={slot} name={p.name} /><span className="address">{p.endpoint}</span></th><td className="n">{price(p.pricePerCall)}</td><td>{p.billsFailures ? 'Charged' : 'Free'}</td><td className="n">{ms(p.timeoutMs)}</td><td>{{ set: 'Set', missing: 'Missing', not_needed: 'Not needed' }[p.credential]}</td><td>{p.apiVersion || 'Not given'}</td></tr>)}</tbody>
           </table>
         </div>
-      </section>
-      <section className="part">
-        <h2>Inputs</h2>
+      </Block>
+      <Block title="Inputs">
         <InputCounts spec={spec} />
-        <div className="scroll" tabIndex={0} role="group" aria-label="First inputs">
-          <table className="table">
+        <div className="scroll-x" tabIndex={0} role="group" aria-label="First inputs">
+          <table className="database">
             <caption>The first {spec.preview.length} inputs</caption>
             <thead><tr>{columns.map((c) => <th scope="col" key={c}>{c}</th>)}<th scope="col">{spec.segmentBy ?? 'Segment'}</th>{known.map((f) => <th scope="col" key={f.id}>Known {f.label.toLowerCase()}</th>)}</tr></thead>
-            <tbody>{spec.preview.map((c) => <tr key={c.id}>{columns.map((k) => <td key={k}>{c.input[k]}</td>)}<td>{c.segment}</td>{known.map((f) => <td key={f.id}>{c.truth?.[f.id] ?? <span className="soft">Unknown</span>}</td>)}</tr>)}</tbody>
+            <tbody>{spec.preview.map((c) => <tr key={c.id}>{columns.map((k) => <td key={k}>{c.input[k]}</td>)}<td>{c.segment}</td>{known.map((f) => <td key={f.id}>{c.truth?.[f.id] ?? <span className="quiet">Unknown</span>}</td>)}</tr>)}</tbody>
           </table>
         </div>
-      </section>
+      </Block>
     </>
   )
 }
@@ -89,16 +85,16 @@ function Authorize({ evaluation: { id, spec }, run, reload }: Followed) {
     if (valid) act(async () => { await backend.startRun(id, amount); changed(); reload(); router.push(`/app/evaluations/${id}/benchmark`) })
   }
   return (
-    <form className="sign-panel" onSubmit={start} noValidate>
+    <form className="verdict" onSubmit={start} noValidate>
       <div>
-        <h2>{run ? 'Run it again' : 'Ready to run'}</h2>
+        <h2 className="head">{run ? 'Run it again' : 'Ready to run'}</h2>
         <p>{num(spec.inputs)} inputs, {spec.providers.length} providers, {num(spec.estimate.calls)} calls. At most {usd(spec.estimate.usd)} if every call is charged once.</p>
       </div>
       <div className="authorize">
-        <label htmlFor="cap">Never spend more than</label>
-        <span className="money"><input id="cap" inputMode="decimal" value={cap} aria-invalid={!valid} aria-describedby="cap-note" onChange={(e) => setCap(e.target.value)} /></span>
-        <button className="button ink" disabled={busy || !valid}>{busy ? 'Starting' : 'Start paid calls'}</button>
-        <p id="cap-note">{!valid ? 'Enter an amount above zero.' : amount < spec.estimate.usd ? 'This may stop the run before every input is tested, and then there is no route.' : 'The run stops by itself before a call that would go over.'}</p>
+        <div><label htmlFor="cap">Never spend more than</label>
+        <span className="money"><input id="cap" inputMode="decimal" value={cap} aria-invalid={!valid} aria-describedby="cap-note" onChange={(e) => setCap(e.target.value)} /></span></div>
+        <button className="button primary" disabled={busy || !valid}>{busy ? 'Starting' : 'Start paid calls'}</button>
+        <p id="cap-note" className="hint">{!valid ? 'Enter an amount above zero.' : amount < spec.estimate.usd ? 'This may stop the run before every input is tested, and then there is no route.' : 'The run stops by itself before a call that would go over.'}</p>
       </div>
       {error && <Failure message={error} />}
     </form>

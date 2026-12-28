@@ -56,7 +56,7 @@ export function ProviderForm({ example, onAdded, onCancel }: { example?: Provide
     <div className="form-field">
       <label htmlFor={`${uid}-${key}`}>{label}</label>
       {control({ id: `${uid}-${key}`, 'aria-invalid': !!show(key), 'aria-describedby': `${uid}-${key}-note` })}
-      <p id={`${uid}-${key}-note`} className={show(key) ? 'problem' : 'soft'}>{show(key) ?? note}</p>
+      <p id={`${uid}-${key}-note`} className={show(key) ? 'problem' : 'hint'}>{show(key) ?? note}</p>
     </div>
   )
   const spare = info.fake && example ? `${new URL(example.endpoint.replace(/[{}]/g, '')).origin}/quillgate/lookup?domain={domain}` : undefined
@@ -64,7 +64,7 @@ export function ProviderForm({ example, onAdded, onCancel }: { example?: Provide
   return (
     <form className="provider-form" onSubmit={save} noValidate>
       {spare && !form.endpoint && (
-        <p className="tip">This backend only calls its own fake APIs. One of them isn’t set up yet. <button type="button" className="button small" onClick={() => { set({ name: 'Quillgate', endpoint: spare, auth: 'bearer', key: 'fake-key', price: '0.012' }); setInput({ domain: 'glenmoor-tutors.example' }) }}>Fill in Quillgate</button></p>
+        <p className="callout">This backend only calls its own fake APIs. One of them isn’t set up yet. <button type="button" className="button small" onClick={() => { set({ name: 'Quillgate', endpoint: spare, auth: 'bearer', key: 'fake-key', price: '0.012' }); setInput({ domain: 'glenmoor-tutors.example' }) }}>Fill in Quillgate</button></p>
       )}
       <div className="form-grid">
         {field('name', 'Name', (p) => <input {...p} value={form.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} />)}
@@ -78,25 +78,25 @@ export function ProviderForm({ example, onAdded, onCancel }: { example?: Provide
       </div>
 
       <h3>Try it</h3>
-      {!lookups.length ? <p className="soft">Enter an address with a part in braces first.</p> : (
+      {!lookups.length ? <p className="quiet">Enter an address with a part in braces first.</p> : (
         <div className="try">
           {lookups.map((l) => <div className="form-field" key={l}><label htmlFor={`${uid}-in-${l}`}>{l}</label><input id={`${uid}-in-${l}`} value={input[l] ?? ''} spellCheck={false} onChange={(e) => setInput({ ...input, [l]: e.target.value })} /></div>)}
           <button type="button" className="button" disabled={testing.busy || !callReady} onClick={test}>{testing.busy ? 'Calling' : 'Send one test call'}</button>
         </div>
       )}
-      {lookups.length > 0 && <p className="soft">{info.fake ? 'This calls a fake API, so no real money is spent.' : `This is a real call, and may cost ${Number(form.price) > 0 ? price(Number(form.price)) : 'the price of one'}.`}</p>}
+      {lookups.length > 0 && <p className="quiet">{info.fake ? 'This calls a fake API, so no real money is spent.' : `This is a real call, and may cost ${Number(form.price) > 0 ? price(Number(form.price)) : 'the price of one'}.`}</p>}
       {testing.error && <Failure message={testing.error} />}
       {reply && <div className="reply" role="status"><p><strong>{ATTEMPT_TEXT[reply.result]}</strong> {reply.httpStatus === null ? 'No status' : `HTTP ${reply.httpStatus}`}, {ms(reply.latencyMs)}, {reply.cost ? price(reply.cost) : 'free'}</p><pre tabIndex={0}>{json === undefined ? reply.body || 'Empty response' : JSON.stringify(json, null, 2)}</pre></div>}
 
       <h3>Where each field is</h3>
-      <p className="soft">{suggested ? 'Filled in from the response. Check that each one reads the right thing.' : 'Use dots for nested values, such as company.name. A test call lists what is there.'}</p>
+      <p className="quiet">{suggested ? 'Filled in from the response. Check that each one reads the right thing.' : 'Use dots for nested values, such as company.name. A test call lists what is there.'}</p>
       <datalist id={`${uid}-paths`}>{reply?.paths.map((p) => <option key={p} value={p} />)}</datalist>
-      <table className="table mapping">
+      <table className="database mapping">
         <thead><tr><th scope="col">Field</th><th scope="col">Place in the response</th><th scope="col">Reads</th></tr></thead>
         <tbody>
           {STANDARD_FIELDS.map((f) => {
             const path = form.mapping[f.id] ?? '', value = path ? path.trim().split('.').reduce(own, json) : undefined
-            return <tr key={f.id}><th scope="row"><label htmlFor={`${uid}-map-${f.id}`}>{f.label}</label></th><td><input id={`${uid}-map-${f.id}`} list={`${uid}-paths`} spellCheck={false} value={path} onChange={(e) => set({ mapping: { ...form.mapping, [f.id]: e.target.value } })} /></td><td>{typeof value === 'string' || typeof value === 'number' ? value : <span className="soft">{json === undefined || !path ? 'Not known yet' : 'Nothing there'}</span>}</td></tr>
+            return <tr key={f.id}><th scope="row"><label htmlFor={`${uid}-map-${f.id}`}>{f.label}</label></th><td><input id={`${uid}-map-${f.id}`} list={`${uid}-paths`} spellCheck={false} value={path} onChange={(e) => set({ mapping: { ...form.mapping, [f.id]: e.target.value } })} /></td><td>{typeof value === 'string' || typeof value === 'number' ? value : <span className="quiet">{json === undefined || !path ? 'Not known yet' : 'Nothing there'}</span>}</td></tr>
           })}
         </tbody>
       </table>

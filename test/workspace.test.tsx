@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The real screens on the sample adapter, used the way a person would.
 
-import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -107,9 +107,26 @@ it('offers the smallest change when no route fits, and applies it', async () => 
   expect(await screen.findByRole('button', { name: 'Freeze this route' })).toBeTruthy()
 })
 
+it('looks at another choice without changing the goal, and claims nothing it has not measured', async () => {
+  const user = open('/app/evaluations/signup-autofill/route')
+  await screen.findByRole('button', { name: 'Freeze this route' })
+  const trace = () => fireEvent.keyDown(screen.getAllByRole('button', { name: /^Second call to \w+$/ })[0], { key: 'Enter' })
+  trace()
+  expect(screen.getByText(/^\d+ fail the checks$/)).toBeTruthy()
+
+  const strip = within(screen.getByRole('list', { name: /^The best choices/ })).getAllByRole('button')
+  await user.click(strip.at(-1)!)
+  trace()
+  expect(screen.queryByText(/^\d+ fail the checks$/)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Freeze this route' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Back to the recommended route' }))
+  expect(screen.getByRole('button', { name: 'Freeze this route' })).toBeTruthy()
+})
+
 it('recommends nothing from too few inputs', async () => {
   open('/app/evaluations/apac-pilot/route')
   expect(await screen.findByRole('heading', { name: 'Too few inputs to recommend a route' })).toBeTruthy()
+  expect(screen.queryByText('Meets your goal')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Freeze this route' })).toBeNull()
 })
 
@@ -121,6 +138,8 @@ it('filters and searches the list', async () => {
   await user.type(screen.getByRole('searchbox'), 'zzz')
   await user.click(screen.getByRole('button', { name: 'Clear filters' }))
   expect(names()).toHaveLength(8)
+  await user.click(screen.getByRole('button', { name: 'Board' }))
+  expect(within(screen.getByRole('group', { name: 'Board' })).getAllByRole('link')).toHaveLength(8)
 })
 
 it('opens an evaluation from the keyboard', async () => {

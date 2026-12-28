@@ -34,7 +34,7 @@ export function QuickFind({ onClose }: { onClose: () => void }) {
   }
   return (
     <dialog ref={dialog} className="find-dialog" aria-label="Find" onClose={onClose} onClick={(e) => e.target === dialog.current && onClose()}>
-      <input autoFocus role="combobox" aria-expanded="true" aria-controls="find-results" aria-activedescendant={results[active] ? `find-${active}` : undefined} aria-label="Find an evaluation or page" placeholder="Find an evaluation or page" value={text} onKeyDown={keys} onChange={(e) => { setText(e.target.value); setActive(0) }} />
+      <input autoFocus role="combobox" aria-expanded="true" aria-controls="find-results" aria-activedescendant={results[active] ? `find-${active}` : undefined} aria-label="Find an evaluation or page" placeholder="Evaluation or page" value={text} onKeyDown={keys} onChange={(e) => { setText(e.target.value); setActive(0) }} />
       <ul id="find-results" role="listbox" aria-label="Results">
         {results.map((r, n) => <li key={r.href} id={`find-${n}`} role="option" aria-selected={n === active} onPointerMove={() => setActive(n)} onClick={() => go(n)}>{r.name}<span>{r.detail}</span></li>)}
       </ul>

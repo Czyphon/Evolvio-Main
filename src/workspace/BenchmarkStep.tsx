@@ -4,11 +4,11 @@ import { useRouter } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { isActive, Outcome, type Benchmark, type ProviderMetrics, type Run, type Spec } from '../backend/contract.ts'
 import { ms, num, OUTCOME_TEXT, pct, plural, price, share, usd } from '../format.ts'
-import { Failure, Loading, ProviderName, RateView, Warnings } from '../ui/bits.tsx'
+import { Block, Cells, Failure, Loading, ProviderName, RateView, Warnings } from '../ui/bits.tsx'
 import { LatencyChart } from '../ui/charts.tsx'
 import { MatchedField } from '../ui/MatchedField.tsx'
 import { useAction, useLoad, useWorkspace, type Followed } from './hooks.ts'
-import { NextStop, NotYet } from './next.tsx'
+import { NextStep, NotYet } from './next.tsx'
 
 export function BenchmarkStep({ evaluation, run, reload }: Followed) {
   const { spec } = evaluation
@@ -18,8 +18,8 @@ export function BenchmarkStep({ evaluation, run, reload }: Followed) {
   return (
     <>
       {run.status === 'stopped' && (
-        <div className="notice">
-          <h2>{run.stopReason === 'spend_cap' ? `Stopped at the ${usd(run.spendCap)} spend cap` : 'Cancelled before it finished'}</h2>
+        <div className="verdict missed">
+          <h2 className="head">{run.stopReason === 'spend_cap' ? `Stopped at the ${usd(run.spendCap)} spend cap` : 'Cancelled before it finished'}</h2>
           <p>{num(run.progress.callsDone)} of {num(run.progress.callsTotal)} calls went out. What they showed is below, but choosing a route needs every input tested.</p>
           <Link className="button" href={`/app/evaluations/${evaluation.id}/setup`}>Run it again</Link>
         </div>
@@ -32,27 +32,25 @@ function Running({ run, spec, reload }: { run: Run; spec: Spec; reload: () => vo
   const { backend, changed } = useWorkspace(), { busy, error, act } = useAction()
   const { progress } = run
   return (
-    <section className="part" aria-label="Progress">
-      <h2>{run.status === 'queued' ? 'Waiting to start' : 'Calling every provider with the same inputs'}</h2>
-      <p>You can leave this page. The run keeps going.</p>
+    <div role="group" aria-label="Progress">
+      <h2 className="head">{run.status === 'queued' ? 'Waiting to start' : 'Calling every provider with the same inputs'}</h2>
+      <p className="quiet">You can leave this page. The run keeps going.</p>
       <p className="sr-only" role="status">{pct(progress.callsDone / Math.max(1, progress.callsTotal), 0)} finished</p>
-      <ul className="trains">
+      <dl className="plate">
         {progress.providers.map((p, slot) => (
-          <li key={p.providerId}>
-            <ProviderName slot={slot} name={spec.providers[slot].name} />
-            <span className="rail" aria-hidden="true"><i className={`line-${slot}`} style={{ width: pct(p.done / Math.max(1, p.total)) }} /></span>
-            <span className="n">{num(p.done)} of {num(p.total)}</span><span className="soft">{num(p.usable)} usable</span>
-          </li>
+          <div className="plate-row" key={p.providerId}>
+            <dt><ProviderName slot={slot} name={spec.providers[slot].name} /></dt>
+            <dd><Cells parts={[{ slot, share: p.done / Math.max(1, p.total) }]} /><span className="count"><strong>{num(p.done)}</strong> of {num(p.total)}, {num(p.usable)} usable</span></dd>
+          </div>
         ))}
-        <li className="spend">
-          <strong>Spent</strong>
-          <span className="rail" aria-hidden="true"><i style={{ width: pct(Math.min(1, progress.spend / run.spendCap)) }} /></span>
-          <span className="n">{usd(progress.spend)}</span><span className="soft">of {usd(run.spendCap)} allowed</span>
-        </li>
-      </ul>
+        <div className="plate-row">
+          <dt>Spent</dt>
+          <dd><Cells parts={[{ share: Math.min(1, progress.spend / run.spendCap) }]} /><span className="count"><strong>{usd(progress.spend)}</strong> of {usd(run.spendCap)} allowed</span></dd>
+        </div>
+      </dl>
       {error && <Failure message={error} />}
       <button type="button" className="button" disabled={busy} onClick={() => act(async () => { await backend.cancelRun(run.id); changed(); reload() })}>{busy ? 'Cancelling' : 'Cancel the run'}</button>
-    </section>
+    </div>
   )
 }
 
@@ -79,11 +77,11 @@ function Results({ benchmark: b, run, spec, evaluationId }: { benchmark: Benchma
   const training = data?.cases.filter((c) => c.split === 'training')
   return (
     <>
-      <section className="part">
-        <h2>Side by side</h2>
+      {run.status === 'done' && <NextStep text={`${name(best(b))} is the strongest alone, with ${pct(share(b.providers[slot(best(b))].usable))} usable. A combination may do better for less.`} href={`/app/evaluations/${evaluationId}/route`} action="Find the best route" />}
+      <Block title="Side by side">
         <p>{num(b.inputs)} inputs, the same ones for every provider. {b.setAside > 0 && `Another ${num(b.setAside)} are set aside and left out here, so they stay a fair test later.`}</p>
-        <div className="scroll" tabIndex={0} role="group" aria-label="Providers side by side">
-          <table className="table compare">
+        <div className="scroll-x" tabIndex={0} role="group" aria-label="Providers side by side">
+          <table className="database compare">
             <thead><tr><td />{heads}</tr></thead>
             <tbody>
               {ROWS.map(([label, note, cell]) => <tr key={label}><th scope="row">{label}<span>{note}</span></th>{b.providers.map((m, i) => <td key={m.providerId}>{cell(m, i)}</td>)}</tr>)}
@@ -91,67 +89,60 @@ function Results({ benchmark: b, run, spec, evaluationId }: { benchmark: Benchma
             </tbody>
           </table>
         </div>
-      </section>
+      </Block>
 
-      <section className="part">
-        <h2>Where each one falls short</h2>
-        <p>Every dot is an input, in the same place for every provider. Where one has a gap and another doesn’t, a second call can help.</p>
+      <Block title="Where each one falls short">
+        <p>Every square is an input, in the same place for every provider. Where one has a gap and another doesn’t, a second call can help.</p>
         {error && <Failure message={error} onRetry={retry} />}
         {!data && !error && <Loading what="results by input" />}
         {training && <MatchedField cases={training} spec={spec} onOpen={(id) => router.push(`/app/evaluations/${evaluationId}/evidence?input=${encodeURIComponent(id)}`)} />}
-      </section>
+      </Block>
 
       {b.recovery.length > 0 && (
-        <section className="part">
-          <h2>When one fails, who picks it up</h2>
+        <Block title="When one fails, who picks it up">
           <p>Counted on the same inputs. Providers often miss the same companies, so this can’t be worked out from their separate scores.</p>
-          <div className="scroll" tabIndex={0} role="group" aria-label="Recovery">
-            <table className="table">
+          <div className="scroll-x" tabIndex={0} role="group" aria-label="Recovery">
+            <table className="database">
               <thead><tr><th scope="col">When this one fails the checks</th>{spec.providers.map((p, i) => <th scope="col" key={p.id}><ProviderName slot={i} name={p.name} /></th>)}</tr></thead>
-              <tbody>{spec.providers.map((a, i) => <tr key={a.id}><th scope="row"><ProviderName slot={i} name={a.name} /></th>{spec.providers.map((p) => { const r = b.recovery.find((x) => x.first === a.id && x.then === p.id); return <td key={p.id}>{r ? <RateView rate={r.usable} digits={0} /> : <span className="soft">Itself</span>}</td> })}</tr>)}</tbody>
+              <tbody>{spec.providers.map((a, i) => <tr key={a.id}><th scope="row"><ProviderName slot={i} name={a.name} /></th>{spec.providers.map((p) => { const r = b.recovery.find((x) => x.first === a.id && x.then === p.id); return <td key={p.id}>{r ? <RateView rate={r.usable} digits={0} /> : <span className="quiet">Itself</span>}</td> })}</tr>)}</tbody>
             </table>
           </div>
-        </section>
+        </Block>
       )}
 
-      <section className="part">
-        <h2>How fast they answer</h2>
+      <Block title="How fast they answer">
         <LatencyChart metrics={b.providers} spec={spec} deadline={spec.goal.deadlineMs} />
-      </section>
+      </Block>
 
-      <section className="part">
-        <h2>What went wrong</h2>
+      <Block title="What went wrong">
         <p>Nothing is dropped. These add up to all {num(b.inputs)} inputs for each provider.</p>
-        <div className="scroll" tabIndex={0} role="group" aria-label="Outcomes">
-          <table className="table outcomes">
+        <div className="scroll-x" tabIndex={0} role="group" aria-label="Outcomes">
+          <table className="database">
             <thead><tr><th scope="col">What came back</th>{heads}</tr></thead>
             <tbody>{outcomes.map((o) => <tr key={o}><th scope="row">{OUTCOME_TEXT[o]}</th>{b.providers.map((m, i) => { const n = m.outcomes[o] ?? 0; return <td key={m.providerId}><span className="tally"><b>{num(n)}</b>{o !== 'usable' && <i className={`line-${i}`} style={{ width: `${(n / most) * 7}rem` }} />}</span></td> })}</tr>)}</tbody>
           </table>
         </div>
-      </section>
+      </Block>
 
-      <section className="part">
-        <h2>Field by field</h2>
-        <div className="scroll" tabIndex={0} role="group" aria-label="Quality by field">
-          <table className="table fields">
+      <Block title="Field by field">
+        <div className="scroll-x" tabIndex={0} role="group" aria-label="Quality by field">
+          <table className="database">
             <thead><tr><th scope="col">Field</th>{heads}</tr></thead>
-            <tbody>{spec.fields.map((f) => <tr key={f.id}><th scope="row">{f.label}<span>{f.required ? 'Required' : 'Optional'}</span></th>{b.providers.map((m) => { const x = m.fields.find((y) => y.fieldId === f.id)!; return <td key={m.providerId}><strong>{pct(share(x.filled), 0)} filled</strong><span className="block">{x.correct.of ? `${pct(share(x.correct))} of those correct` : 'Not checked'}</span></td> })}</tr>)}</tbody>
+            <tbody>{spec.fields.map((f) => <tr key={f.id}><th scope="row">{f.label}<span>{f.required ? 'Required' : 'Optional'}</span></th>{b.providers.map((m) => { const x = m.fields.find((y) => y.fieldId === f.id)!; return <td key={m.providerId}><strong>{pct(share(x.filled), 0)} filled</strong><span className="under">{x.correct.of ? `${pct(share(x.correct))} of those correct` : 'Not checked'}</span></td> })}</tr>)}</tbody>
           </table>
         </div>
-      </section>
+      </Block>
 
-      <section className="part">
-        <h2>Response checks</h2>
+      <Block title="Response checks">
         <p>These cover the responses in this run only. They are not a certification of any provider.</p>
-        <div className="scroll" tabIndex={0} role="group" aria-label="Response checks">
-          <table className="table">
+        <div className="scroll-x" tabIndex={0} role="group" aria-label="Response checks">
+          <table className="database">
             <thead><tr><th scope="col">Check</th>{heads}</tr></thead>
-            <tbody>{b.checks.map((c) => <tr key={c.id}><th scope="row">{c.label}</th>{c.results.map((r) => <td key={r.providerId}>{!r.passed.of ? <span className="soft">Not checked</span> : r.passed.count === r.passed.of ? <><strong>Passed</strong><span className="block">all {num(r.passed.of)}</span></> : <><strong>{num(r.passed.of - r.passed.count)} failed</strong><span className="block">of {num(r.passed.of)}</span></>}</td>)}</tr>)}</tbody>
+            <tbody>{b.checks.map((c) => <tr key={c.id}><th scope="row">{c.label}</th>{c.results.map((r) => <td key={r.providerId}>{!r.passed.of ? <span className="quiet">Not checked</span> : r.passed.count === r.passed.of ? <><strong>Passed</strong><span className="under">all {num(r.passed.of)}</span></> : <><strong>{num(r.passed.of - r.passed.count)} failed</strong><span className="under">of {num(r.passed.of)}</span></>}</td>)}</tr>)}</tbody>
           </table>
         </div>
-      </section>
-      <section className="part"><h2>Keep in mind</h2><Warnings list={b.warnings} /></section>
-      {run.status === 'done' && <NextStop text={`${name(best(b))} is the strongest alone, with ${pct(share(b.providers[slot(best(b))].usable))} usable. A combination may do better for less.`} href={`/app/evaluations/${evaluationId}/route`} action="Find the best route" />}
+      </Block>
+      <Block title="Keep in mind"><Warnings list={b.warnings} /></Block>
     </>
   )
 }

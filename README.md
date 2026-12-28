@@ -30,7 +30,7 @@ Other commands: `npm test`, `npm run typecheck`, `npm run build`, and `npm run g
 2. Pick Larkfield, Mossbank and Ternway, then **Use the sample file**.
 3. Confirm you may send the inputs, and save. Saving makes no calls.
 4. Agree a spend cap and start. Watch the run, or cancel it.
-5. On **Route**, move the target and see the cheapest route change. Freeze one.
+5. On **Route**, move the target and see the cheapest route change in the picture. Select a stop to see its numbers, or a choice in the strip below to look at another route. Freeze one.
 6. On **Evidence**, test it on the inputs that were set aside, and download the policy, the report and every attempt.
 
 A fourth fake API, Quillgate, is running but not set up, so you can add a provider by hand under **Providers**.
@@ -57,7 +57,7 @@ app/                 Pages. Thin: each one renders a screen from src.
 src/backend/         The contract, both adapters, and the saved connection
 src/workspace/       The screens
 src/home/            The landing page
-src/ui/              Charts, route lines and small shared parts
+src/ui/              The route picture, charts and small shared parts
 src/fields.ts        The fields providers are compared on
 src/inputs.ts        Reads CSV and JSON files, in the browser
 src/exports.ts       The report and the evidence file
@@ -86,6 +86,10 @@ The dummy backend keeps its work in memory, so restarting it brings back the eig
 
 The site is limited to three providers, five segments and 1,000 inputs, as the brief asks. The limits come from `GET /info`.
 
-The colors are named once, at the top of `app/globals.css`. The logo is `public/logo.svg` and the browser tab icon is `app/icon.svg`. Both were redrawn from a picture of the brand card, so replace them with the official artwork if you have it.
+## Look
 
-The typeface is Overpass, under the SIL Open Font License. See `src/fonts/OFL.txt`.
+The design follows the Aegis site: flat charcoal, square corners, wide headlines, a graph at the center of the workspace. The logo, the teal and the words are Evolvio's own.
+
+The colors are named once, at the top of `app/globals.css`. The logo is `public/logo.svg`, with `public/logo-dark.svg` for light backgrounds, and the browser tab icon is `app/icon.svg`. All three were redrawn from a picture of the brand card, so replace them with the official artwork if you have it.
+
+Headlines are set in Anybody and everything else in Special Gothic, both under the SIL Open Font License. See `src/fonts/OFL-anybody.txt` and `src/fonts/OFL-special-gothic.txt`. The parcels on the landing page are drawn with three.js, which only loads there. With reduced motion turned on, that page is a still one with the same content.

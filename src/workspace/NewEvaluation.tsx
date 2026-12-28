@@ -1,7 +1,7 @@
 'use client'
 import { Check, FileUp, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { FieldRule, NewEvaluation as Request, Provider } from '../backend/contract.ts'
 import { STANDARD_FIELDS } from '../fields.ts'
@@ -61,14 +61,14 @@ export function NewEvaluation() {
     [!optional(cost) && 'Enter a cost limit above zero, or leave it empty.', !optional(deadline) && 'Enter a time limit above zero, or leave it empty.'],
   ].map((list) => list.filter((x): x is string => !!x))
   const ready = problems.every((p) => !p.length)
-  /** The line fills from the top, so the first gap is easy to see. */
+  /** Ticked from the top, so the first gap is easy to see. */
   const reached = (n: number) => problems.slice(0, n + 1).every((p) => !p.length)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setAsked(true)
     if (!ready || !parsed) {
-      const first = form.current?.querySelectorAll<HTMLElement>('.stop-section')[problems.findIndex((p) => p.length)]
+      const first = form.current?.querySelectorAll<HTMLElement>('section')[problems.findIndex((p) => p.length)]
       first?.scrollIntoView({ block: 'start' })
       first?.querySelector<HTMLElement>('input, select, button')?.focus({ preventScroll: true })
       return
@@ -83,29 +83,28 @@ export function NewEvaluation() {
       router.push(`/app/evaluations/${made.id}/setup`)
     })
   }
-  const stop = (n: number, title: string, body: ReactNode) => (
-    <section className={reached(n) ? 'stop-section done' : 'stop-section'} aria-labelledby={`stop-${n}`}>
-      <span className="stop-mark" aria-hidden="true">{reached(n) && <Check />}</span>
-      <h2 id={`stop-${n}`}>{title}</h2>
+  const part = (n: number, title: string, body: ReactNode) => (
+    <section aria-labelledby={`part-${n}`}>
+      <h2 className="head" id={`part-${n}`}>{title}{reached(n) && <span className="ticked"><Check aria-hidden />Done</span>}</h2>
       {body}
       {asked && problems[n].length > 0 && <ul className="problem">{problems[n].map((p) => <li key={p}>{p}</li>)}</ul>}
     </section>
   )
 
   return (
-    <div className="page narrow">
+    <div className="page">
       <h1>New evaluation</h1>
-      <p className="lead">Saving this makes no calls. You see the exact cost next, and nothing runs until you approve it.</p>
-      <form className="stops" ref={form} onSubmit={submit} noValidate>
-        {stop(0, 'The job', (
+      <p>Saving this makes no calls. You see the exact cost next, and nothing runs until you approve it.</p>
+      <form className="form" ref={form} onSubmit={submit} noValidate>
+        {part(0, 'The job', (
           <div className="form-grid">
             <div className="form-field"><label htmlFor="name">Name</label><input id="name" value={name} maxLength={80} placeholder="CRM enrichment" onChange={(e) => setName(e.target.value)} /></div>
             <div className="form-field"><label htmlFor="monthly">Inputs in a normal month</label><input id="monthly" inputMode="numeric" value={monthly} onChange={(e) => setMonthly(e.target.value)} /></div>
             <div className="form-field wide"><label htmlFor="use">What it’s for</label><input id="use" value={useCase} maxLength={300} placeholder="Fill in company details when a sales rep adds an account." onChange={(e) => setUseCase(e.target.value)} /></div>
           </div>
         ))}
-        {stop(1, 'Providers', <ProviderPicker providers={providers} error={loadError} retry={retry} picked={picked} max={info.limits.providers} onChange={setChosen} onAdded={(p) => { setChosen([...chosen, p.id]); changed() }} />)}
-        {stop(2, 'Inputs', (
+        {part(1, 'Providers', <ProviderPicker providers={providers} error={loadError} retry={retry} picked={picked} max={info.limits.providers} onChange={setChosen} onAdded={(p) => { setChosen([...chosen, p.id]); changed() }} />)}
+        {part(2, 'Inputs', (
           <>
             <FileChoice name={file?.name} rows={total} onTable={(n, table) => { setColumns(undefined); setFile({ name: n, table }) }} />
             {file && columns && (
@@ -113,48 +112,46 @@ export function NewEvaluation() {
                 <ColumnChoice table={file.table} columns={columns} lookups={lookups} onChange={setColumns} />
                 <p>{plural(total, 'input')}{columns.segment ? `, in ${plural(segments.length, 'segment')}: ${segments.slice(0, 6).map(([s, n]) => `${s} (${num(n)})`).join(', ')}${segments.length > 6 ? ' and more' : ''}.` : ', all treated alike.'}{parsed!.unreadable > 0 && ` ${plural(parsed!.unreadable, 'known number')} couldn’t be read, so ${parsed!.unreadable === 1 ? 'it counts' : 'they count'} as unknown.`}</p>
                 <div className="form-grid">
-                  <label className="slider"><span>Set aside to test the route <output>{pct(aside, 0)}</output></span><input type="range" min="0" max="50" step="5" value={aside * 100} onChange={(e) => setAside(Number(e.target.value) / 100)} aria-valuetext={pct(aside, 0)} /></label>
+                  <label className="slider"><span>Set aside to test the route <output>{pct(aside, 0)}</output></span><input type="range" min="0" max="50" step="5" value={aside * 100} style={{ '--at': pct(aside * 2) } as CSSProperties} onChange={(e) => setAside(Number(e.target.value) / 100)} aria-valuetext={pct(aside, 0)} /></label>
                   <div className="form-field"><label htmlFor="split">Which ones</label><select id="split" value={splitBy} disabled={!aside} onChange={(e) => setSplitBy(e.target.value as Request['splitBy'])}><option value="entity">Picked at random</option><option value="time">The newest ones</option></select></div>
                 </div>
-                {aside === 0 && <p className="tip">With nothing set aside, the route can’t be tested on unseen inputs.</p>}
-                {aside > 0 && segments.length <= info.limits.segments && smallest < 100 && <p className="tip">The smallest segment has {plural(smallest, 'input')} to choose from. That is probably too few to be sure of anything.</p>}
+                {aside === 0 && <p className="callout">With nothing set aside, the route can’t be tested on unseen inputs.</p>}
+                {aside > 0 && segments.length <= info.limits.segments && smallest < 100 && <p className="callout">The smallest segment has {plural(smallest, 'input')} to choose from. That is probably too few to be sure of anything.</p>}
                 <label className="pick"><input type="checkbox" checked={allowed} onChange={(e) => setAllowed(e.target.checked)} />I’m allowed to send these inputs to every provider chosen above</label>
               </>
             )}
           </>
         ))}
-        {stop(3, 'What counts as usable', (
+        {part(3, 'What counts as usable', (
           <>
             {known.length > 0 ? (
-              <fieldset className="row"><legend className="sr-only">How answers are judged</legend>
+              <fieldset className="choices"><legend className="sr-only">How answers are judged</legend>
                 <label className="pick"><input type="radio" name="verify" checked={verify} onChange={() => setVerify(true)} />Filled in, and matching the known answer</label>
                 <label className="pick"><input type="radio" name="verify" checked={!verify} onChange={() => setVerify(false)} />Filled in is enough</label>
               </fieldset>
-            ) : <p className="soft">Without known answers, a result counts when every required field is filled in. Nothing here can then tell you whether the values are right.</p>}
+            ) : <p className="quiet">Without known answers, a result counts when every required field is filled in. Nothing here can then tell you whether the values are right.</p>}
             <RuleTable rules={rules} checks={checks} onChange={setRules} />
           </>
         ))}
-        {stop(4, 'Goal', (
+        {part(4, 'Goal', (
           <>
-            <fieldset className="row"><legend className="sr-only">What matters most</legend>
+            <fieldset className="choices"><legend className="sr-only">What matters most</legend>
               <label className="pick"><input type="radio" name="objective" checked={objective === 'cost'} onChange={() => setObjective('cost')} />Spend the least</label>
               <label className="pick"><input type="radio" name="objective" checked={objective === 'quality'} onChange={() => setObjective('quality')} />Get the most usable</label>
             </fieldset>
             <div className="form-grid">
-              <label className="slider wide"><span>At least this many usable <output>{pct(target)}</output></span><input type="range" min="50" max="100" step="0.5" value={target * 100} onChange={(e) => setTarget(Number((Number(e.target.value) / 100).toFixed(4)))} aria-valuetext={pct(target)} /></label>
+              <label className="slider wide"><span>At least this many usable <output>{pct(target)}</output></span><input type="range" min="50" max="100" step="0.5" value={target * 100} style={{ '--at': pct((target - 0.5) * 2) } as CSSProperties} onChange={(e) => setTarget(Number((Number(e.target.value) / 100).toFixed(4)))} aria-valuetext={pct(target)} /></label>
               <div className="form-field"><label htmlFor="cost">Most to spend per 1,000 inputs</label><span className="money"><input id="cost" inputMode="decimal" placeholder="No limit" value={cost} onChange={(e) => setCost(e.target.value)} /></span></div>
               <div className="form-field"><label htmlFor="deadline">Answer 95% within</label><span className="unit"><input id="deadline" inputMode="numeric" placeholder="No limit" value={deadline} onChange={(e) => setDeadline(e.target.value)} /><span>ms</span></span></div>
             </div>
-            <p className="soft">You can try other goals after the run, without paying again.</p>
+            <p className="quiet">You can try other goals after the run, without paying again.</p>
           </>
         ))}
-        <div className="sign terminus">
-          <div className="sign-head">
-            <h2>{total && picked.length ? `Running this will cost at most ${usd(most)}` : 'Nothing to pay yet'}</h2>
-            <button className="button ink" disabled={busy}>{busy ? 'Saving' : 'Save evaluation'}</button>
-          </div>
+        <div className="verdict">
+          <h2 className="head">{total && picked.length ? `Running this will cost at most ${usd(most)}` : 'Nothing to pay yet'}</h2>
           <p>{total && picked.length ? `${num(total)} inputs, ${plural(picked.length, 'provider')}, one call each. Saving is free, and freezes the rules so results can’t bend them.` : 'Choose providers and inputs to see what a run would cost.'}</p>
           {asked && !ready && <p role="alert"><strong>{plural(problems.flat().length, 'thing')} above still {problems.flat().length === 1 ? 'needs' : 'need'} an answer.</strong></p>}
+          <button className="button primary" disabled={busy}>{busy ? 'Saving' : 'Save evaluation'}</button>
         </div>
         {error && <Failure message={error} />}
       </form>
@@ -178,10 +175,9 @@ function ProviderPicker({ providers, error, retry, picked, max, onChange, onAdde
           const slot = ids.indexOf(p.id)
           return (
             <li key={p.id}>
-              <label className={slot >= 0 ? 'on' : undefined}>
+              <label className="choice row">
                 <input type="checkbox" checked={slot >= 0} disabled={slot < 0 && (ids.length >= max || p.credential === 'missing')} onChange={() => onChange(slot >= 0 ? ids.filter((x) => x !== p.id) : [...ids, p.id])} />
-                {slot >= 0 ? <Bullet slot={slot} /> : <b className="bullet none" aria-hidden="true" />}
-                <strong>{p.name}</strong><span>{price(p.pricePerCall)} per call{p.credential === 'missing' && ', no key yet'}</span>
+                <strong>{p.name}</strong>{slot >= 0 && <Bullet slot={slot} />}<span className="hint">{price(p.pricePerCall)} per call{p.credential === 'missing' && ', no key yet'}</span>
               </label>
             </li>
           )
@@ -191,7 +187,7 @@ function ProviderPicker({ providers, error, retry, picked, max, onChange, onAdde
       {/* A form can't sit inside another one, so this goes outside the page's form. */}
       {adding && createPortal((
         <dialog ref={dialog} className="form-dialog" aria-label="Add a provider" onClose={() => setAdding(false)}>
-          <h2>Add a provider</h2>
+          <h2 className="head">Add a provider</h2>
           {/* React still passes events up to the page's form, so they stop here. */}
           <div onSubmit={(e) => e.stopPropagation()}><ProviderForm example={providers[0]} onAdded={(p) => { setAdding(false); onAdded(p) }} onCancel={() => setAdding(false)} /></div>
         </dialog>
@@ -243,14 +239,14 @@ function ColumnChoice({ table, columns, lookups, onChange }: { table: Table; col
         {pick('id', 'Id', columns.id, 'Row number', (id) => onChange({ ...columns, id }))}
         {pick('date', 'Date', columns.date, 'None', (date) => onChange({ ...columns, date }))}
       </div>
-      {!lookups.length && <p className="tip">Choose providers above, and this asks for the columns they need.</p>}
-      <details className="more" open={!STANDARD_FIELDS.some((f) => columns.truth[f.id])}>
+      {!lookups.length && <p className="callout">Choose providers above, and this asks for the columns they need.</p>}
+      <details className="fold" open={!STANDARD_FIELDS.some((f) => columns.truth[f.id])}>
         <summary>Known answers, for {plural(STANDARD_FIELDS.filter((f) => columns.truth[f.id]).length, 'field')}</summary>
-        <p className="soft">Columns with values you already trust. Without them, accuracy can’t be measured.</p>
+        <p className="quiet">Columns with values you already trust. Without them, accuracy can’t be measured.</p>
         <div className="form-grid three">{STANDARD_FIELDS.map((f) => pick(`truth-${f.id}`, f.label, columns.truth[f.id], 'Not known', (v) => onChange({ ...columns, truth: { ...columns.truth, [f.id]: v } })))}</div>
       </details>
-      <div className="scroll" tabIndex={0} role="group" aria-label="First rows of the file">
-        <table className="table small"><thead><tr>{table.columns.map((c) => <th scope="col" key={c}>{c}</th>)}</tr></thead><tbody>{table.rows.slice(0, 3).map((r, i) => <tr key={i}>{table.columns.map((c) => <td key={c}>{r[c]}</td>)}</tr>)}</tbody></table>
+      <div className="scroll-x" tabIndex={0} role="group" aria-label="First rows of the file">
+        <table className="database tight"><thead><tr>{table.columns.map((c) => <th scope="col" key={c}>{c}</th>)}</tr></thead><tbody>{table.rows.slice(0, 3).map((r, i) => <tr key={i}>{table.columns.map((c) => <td key={c}>{r[c]}</td>)}</tr>)}</tbody></table>
       </div>
     </>
   )
@@ -259,8 +255,8 @@ function ColumnChoice({ table, columns, lookups, onChange }: { table: Table; col
 function RuleTable({ rules, checks, onChange }: { rules: Rule[]; checks: boolean; onChange: (r: Rule[]) => void }) {
   const set = (id: string, more: Partial<Rule>) => onChange(rules.map((r) => (r.id === id ? { ...r, ...more } : r)))
   return (
-    <div className="scroll" tabIndex={0} role="group" aria-label="Rules by field">
-      <table className="table">
+    <div className="scroll-x" tabIndex={0} role="group" aria-label="Rules by field">
+      <table className="database">
         <thead><tr><th scope="col">Field</th><th scope="col">Use it</th>{checks && <th scope="col">Counts as right when</th>}</tr></thead>
         <tbody>
           {rules.map((r) => (

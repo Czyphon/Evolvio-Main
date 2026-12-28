@@ -36,14 +36,15 @@ function StudioEvaluation() {
 
 function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveStudy; workload?: Workload; onGroup?: (value: string) => void; onKeySaved?: () => void; params?: URLSearchParams }) {
   const standard = workload?.fields ?? STANDARD_FIELDS, sampling = useAction('Preparing sample inputs')
-  const compatible = data?.providers.filter(p => p.workload === workload?.id && p.credential !== 'missing') ?? []
+  // Ones that still need a key can be part of it. They only have to be ready before the run.
+  const compatible = data?.providers.filter(p => p.workload === workload?.id) ?? [], keyed = compatible.filter(p => p.credential !== 'missing')
   const requested = params?.get('providers')?.split(',') ?? []
   const demo = workload && { name: 'Example inputs', table: { columns: workload.lookups, rows: workload.examples } }
   const initial = Number(params?.get('target'))
   const { backend, changes, changed, info } = useWorkspace(), project = useProject(), router = useRouter(), { busy, error, act } = useAction('Saving the evaluation')
   const { data: providers, error: loadError, retry } = useLoad(`providers/${changes}`, (b, signal) => b.listProviders(signal))
   const [name, setName] = useState(workload?.name ?? ''), [useCase, setUseCase] = useState(''), [monthly, setMonthly] = useState(params?.get('monthly') || '10000')
-  const [chosen, setChosen] = useState<string[]>(compatible.filter(p => !requested.length || requested.includes(p.id)).slice(0, requested.length ? info.limits.providers : Math.min(3, info.limits.providers)).map(p => p.id))
+  const [chosen, setChosen] = useState<string[]>((requested.length ? compatible.filter(p => requested.includes(p.id)) : keyed.length > 1 ? keyed.slice(0, 3) : compatible.slice(0, 2)).slice(0, info.limits.providers).map(p => p.id))
   const [file, setFile] = useState<{ name: string; table: Table } | undefined>(demo), [columns, setColumns] = useState<Columns>()
   const [aside, setAside] = useState(workload ? 0 : 0.3), [splitBy, setSplitBy] = useState<Request['splitBy']>('entity'), [allowed, setAllowed] = useState(false)
   const [rules, setRules] = useState<Rule[]>(() => standard.map((f) => ({ ...f, used: true }))), [verify, setVerify] = useState(true)
@@ -57,7 +58,6 @@ function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveS
   /** Enough ordinary public inputs to settle the question, chosen by the planner. */
   const fullSample = () => sampling.act(async () => {
     const plan = await studioCall('plans', Plan, { workload: workload!.id, providers: chosen.length >= 2 ? chosen : [], qualityPercent: Math.round(target * 100), monthlyInputs: Math.max(1, Math.round(Number(monthly)) || 1) })
-    if (!plan.request) return
     setColumns(undefined)
     setAllowed(false)
     setAside(Math.round((plan.setAside / plan.inputs) * 20) / 20)
@@ -146,8 +146,7 @@ function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveS
     <div className="page">
       {data && workload && <div className="stack">
         <label className="form-field" style={{ maxWidth: '22rem' }}>Kind of data<select value={workload.id} onChange={e => onGroup?.(e.target.value)}>{data.workloads.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
-        <SourceGraph providers={data.providers} workload={workload} requested={requested} vault={data.vault}
-          picked={picked} onPick={ids => { setChosen(ids); setAllowed(false) }} onKeySaved={onKeySaved}
+        <SourceGraph providers={data.providers} workload={workload} picked={picked} onPick={ids => { setChosen(ids); setAllowed(false) }} onKeySaved={onKeySaved!}
           total={total} cost={most} max={info.limits.providers} />
         <p className="hint">{workload.warning} <Link href="/app/providers">Change keys and prices</Link></p>
       </div>}
@@ -237,7 +236,7 @@ function ProviderPicker({ providers, error, retry, picked, max, onChange, onAdde
           return (
             <li key={p.id}>
               <label className="choice row">
-                <input type="checkbox" checked={slot >= 0} disabled={slot < 0 && (ids.length >= max || p.credential === 'missing')} onChange={() => onChange(slot >= 0 ? ids.filter((x) => x !== p.id) : [...ids, p.id])} />
+                <input type="checkbox" checked={slot >= 0} disabled={slot < 0 && ids.length >= max} onChange={() => onChange(slot >= 0 ? ids.filter((x) => x !== p.id) : [...ids, p.id])} />
                 <strong>{p.name}</strong>{slot >= 0 && <Bullet slot={slot} />}<span className="hint">{price(p.pricePerCall)} per call{p.credential === 'missing' && ', no key yet'}</span>
               </label>
             </li>

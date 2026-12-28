@@ -157,7 +157,7 @@ def built(found, on=None):
     return Result(dict(calls=quote["calls"], usd=quote["totalMicros"] / 1e6, usable=quote["usable"], sources=list(names)), text, {"build": dict(workflow=workflow, **figures)})
 
 
-def builder(known, on=None, prompt=""):
+def builder(known, on=None, prompt="", plan=None):
     settings = graph_tools.explicit_settings(prompt)
 
     def build(name, per, components, connections):
@@ -170,6 +170,9 @@ def builder(known, on=None, prompt=""):
         graph_tools.pin_settings(rough, settings)
         found = graphs.assemble(dict(rough, name=name, per=settings.get("per", per)), known, on)
         problems += found["problems"]
+        # One that breaks the plan's limits could be looked at but never saved.
+        if not problems and plan and (over := tiers.workflow_problem(plan, found["workflow"])):
+            problems = [over]
         if problems:
             raise InvalidSelection("Fix this and call build_workflow again with the whole workflow. " + " ".join(problems[:6]))
         return built(found, on)
@@ -267,7 +270,8 @@ def setup(question, providers, used, speed, evaluations, known, agent, plan_limi
         return Result({}, f"Compare {listed(p['name'] for p in plan['providers'])} on {plan['inputs']} {plan['unit']}, and find the "
                       f"{'cheapest order' if objective == 'cost' else 'order with the most usable answers'} where at least {qualityPercent}% are usable. "
                       f"It takes {plan['calls']} calls and {usd(plan['usd'])}.{small}"
-                      + (f" {listed(missing)} {'needs' if len(missing) == 1 else 'need'} a key first." if missing else "") + f" {plan['warning']}",
+                      + (f" You can save it now. {listed(missing)} {'needs' if len(missing) == 1 else 'need'} a key before it can run." if missing else "")
+                      + (" Today’s allowance for one of these is used up, so it can run tomorrow." if plan["waits"] else "") + f" {plan['warning']}",
                       {"draft": action, "plan": plan})
 
     def review():
@@ -281,7 +285,7 @@ def setup(question, providers, used, speed, evaluations, known, agent, plan_limi
 
     building = bool(re.search(WISH, question.prompt, re.I))
     tools = {
-        "build_workflow": builder(known, prompt=question.prompt),
+        "build_workflow": builder(known, prompt=question.prompt, plan=plan_limits),
         "prepare_lookup": lookups.tool(providers),
         "inspect_sources": inspect_tool(providers),
         "estimate_benchmark": Tool("Worked out the cost", "Price a sample and monthly volume for compatible sources within the plan.", Estimate, estimate),
@@ -290,7 +294,8 @@ def setup(question, providers, used, speed, evaluations, known, agent, plan_limi
     }
     selection = question.sourceGraph
     if selection:
-        ready = [p["id"] for p in providers if p["workload"] == selection.workload and p["credential"] != "missing"]
+        # One that still needs its key can be on the graph already. The agent keeps it there, but doesn't add another.
+        ready = [p["id"] for p in providers if p["workload"] == selection.workload and (p["credential"] != "missing" or p["id"] in selection.providers)]
 
         if selection.workload not in groups or not set(selection.providers).issubset(ready):
             return dict(source="Rules", tool="clarify", answer="This source selection has changed. Refresh the benchmark and check provider keys.")
@@ -535,7 +540,7 @@ def editing(question, known, agent, plan_limits, offline):
         "compare_wirings": Tool("Tried other wirings", "Price every supported rewiring. Returns option IDs. IDs start with what they do: share or derive reuses one request, "
                                 "separate or fetch splits it, backup adds a fallback, alone removes one, swap changes the order, replace uses another source.", Arguments, compare),
         "choose_wiring": Tool("Chose a change", "Finish with one option ID returned by compare_wirings that best fits the request.", Pick, choose, True, ("compare_wirings",)),
-        "build_workflow": builder(known, question.workflow, question.prompt),
+        "build_workflow": builder(known, question.workflow, question.prompt, plan_limits),
         "finish": Tool("Done", "Finish when no option fits, or the user only asked about the current price.", Done, lambda: Result({}, ""), True, ("price_workflow", "compare_wirings", "simulate_workflow", "inspect_graph")),
     }
     now = question.workflow.plain()

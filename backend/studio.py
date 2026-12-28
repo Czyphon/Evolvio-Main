@@ -116,10 +116,10 @@ def save_workflow(db, user, wid, workflow, positions=None, locked=None):
 
 
 def create_evaluation(db, user, body, catalog):
-    """Freezes a new evaluation. Nothing is called until someone approves a run."""
+    """Freezes a new evaluation. Nothing is called until someone approves a run, so a key can still be missing here."""
     tiers.check_benchmark(tiers.limits(db, user), len(body.providerIds), len(body.cases), len({row.segment for row in body.cases}))
     ev, rows = freeze(body, adapters.providers(db, user, catalog))
-    bindings = {p["id"]: db.get(user, "keys", p["id"])["version"] for p in ev["spec"]["providers"] if p["auth"] != "none"}
+    bindings = {p["id"]: db.get(user, "keys", p["id"])["version"] for p in ev["spec"]["providers"] if p["credential"] == "set"}
     db.put(user, "bindings", ev["id"], bindings)
     db.put(user, "cases", ev["id"], rows)
     runner.summary(db, user, ev)
@@ -332,7 +332,9 @@ def studio(catalog):
     @router.get("/evaluations/{eid}")
     def evaluation(eid: str, user=Depends(owner)):
         with transaction() as db:
-            return db.get(user, "evaluations", eid)
+            ev = db.get(user, "evaluations", eid)
+            runner.show_keys(db, user, ev["spec"]["providers"])
+            return ev
 
     @router.post("/evaluations/{eid}/runs")
     def launch(eid: str, body: Authorization, user=Depends(owner)):
@@ -353,6 +355,7 @@ def studio(catalog):
                 require("observation" in previous, "This preview was already dispatched. Check your provider account.")
                 return previous["observation"]
             require(not ev["runId"], "Previews are only available before the benchmark.")
+            runner.bind_keys(db, user, ev, [p])
             key = resolve_key(db, user, pid, db.get(user, "bindings", eid).get(pid))
             require(not runner.quota(db, pid, user), "Provider rate limit. Try again in a minute.")
             db.put(user, "preview/" + eid, pid, dict(at=now(), reserved=body.spendCap))

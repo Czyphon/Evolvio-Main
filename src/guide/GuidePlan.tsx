@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { isActive, type Evaluation, type Optimization, type Policy, type Run, type SegmentPlan, type Spec } from '../backend/contract.ts'
 import { download, fileName } from '../exports.ts'
-import { num, share } from '../format.ts'
+import { and, num, share } from '../format.ts'
 import type { GraphEdge, GraphNode } from '../graph/arrange.ts'
 import { Graph } from '../graph/Graph.tsx'
 import { handoff } from '../handoff.ts'
@@ -14,10 +14,12 @@ import { slotsOf } from '../ui/slots.ts'
 import { appendStep, askAgent, type Step, type Reply } from '../workspace/agent.ts'
 import { Actions, Composer, ConversationMemory, Steps } from '../workspace/AgentDock.tsx'
 import { CopyButton } from '../workspace/AgentsScreen.tsx'
+import { PipelineButtons, ReportButton } from '../workspace/EvidenceStep.tsx'
 import { messageOf, useAction, useEvaluation, useLoad, useWorkspace, type Followed } from '../workspace/hooks.ts'
+import { MissingKeys } from '../workspace/SourceGraph.tsx'
 import type { Backend } from '../backend/contract.ts'
 import { Rail, Stop } from './Rail.tsx'
-import { advice, and, cost, figures, grouping, hundred, mine, nameIn, outOf, sameEverywhere, STANDING, verb, wait } from './words.ts'
+import { advice, cost, figures, grouping, hundred, mine, nameIn, outOf, sameEverywhere, STANDING, verb, wait } from './words.ts'
 import './guide.css'
 
 const finishing = new Map<string, Promise<unknown>>()
@@ -54,7 +56,7 @@ function Progress({ evaluation, run, reload, trouble }: Followed & { trouble?: s
   const state = (n: number) => { const at = !run ? 1 : !done ? 1 : !answer ? 2 : !v && spec.holdout ? 3 : 4; return n < at ? 'done' : n === at ? 'now' : 'later' }
   return (
     <div className="guide">
-      <header className="guide-head"><h1>{headline}</h1><Link className="button plain" href={`/app/evaluations/${id}`}>Technical view</Link></header>
+      <header className="guide-head"><h1>{headline}</h1><div className="button-row">{done && <ReportButton evaluation={evaluation} run={run} />}<Link className="button plain" href={`/app/evaluations/${id}`}>Technical view</Link></div></header>
       {(info.fake || run?.benchmark?.provenance === 'sample') && <p className="callout">This is an example. The services and numbers are made up.</p>}
       {trouble && <Failure message={trouble} onRetry={reload} />}
       {done && !data && !error && <Activity label="Comparing candidate routes" />}
@@ -76,7 +78,7 @@ function Progress({ evaluation, run, reload, trouble }: Followed & { trouble?: s
           {check.error && <Failure message={check.error} onRetry={complete} />}
         </Stop>
         <Stop state={answer && (v ? v.verdict === 'holds' : !spec.holdout) ? 'now' : 'later'} title="Put it to work">
-          {policy && v?.verdict === 'holds' && <HandOver evaluation={evaluation} policy={policy} />}
+          {policy && v?.verdict === 'holds' && <HandOver evaluation={evaluation} run={run!} policy={policy} />}
           {v && v.verdict !== 'holds' && <><p>I wouldn’t build on this yet.</p><div><Link className="button" href="/app/guide">Plan another test</Link></div></>}
         </Stop>
       </Rail>
@@ -136,12 +138,13 @@ function Testing({ run, spec, reload }: { run: Run; spec: Spec; reload: () => vo
 }
 
 function Approve({ evaluation: { id, spec }, run, reload }: Followed) {
-  const { backend, changed, connection } = useWorkspace(), { busy, error, act } = useAction('Starting the benchmark'), { calls, usd } = spec.estimate
+  const { backend, changed, connection } = useWorkspace(), { busy, error, act } = useAction('Starting the benchmark'), { calls, usd } = spec.estimate, locked = spec.providers.filter((p) => p.credential === 'missing')
   return (
     <>
       {run && <p>{run.status === 'failed' ? run.error : 'The last test stopped before it finished, so there is no answer yet.'}</p>}
       <p>I’ll ask {and(spec.providers.map((p) => p.name))} about the same {num(spec.inputs)} examples, {num(calls)} requests in all. <strong>{usd ? `It can cost at most ${cost(usd)}.` : 'It costs nothing at the prices set here.'}</strong></p>
-      <div><button type="button" className="button primary large" disabled={busy} onClick={() => act(async () => { await backend.startRun(id, connection.kind === 'studio' ? usd : Math.ceil(usd) || 1, connection.kind === 'studio' ? calls : undefined); mine.add(id); changed(); reload() })}>{busy ? 'Starting' : run ? 'Try again' : 'Go ahead'}</button></div>
+      <MissingKeys services={locked} onAdded={changed}>Your plan is saved. {and(locked.map((p) => p.name))} {locked.length === 1 ? 'asks' : 'ask'} for a key before I can start. You get one with an account on {locked.length === 1 ? 'its' : 'their'} website.</MissingKeys>
+      <div><button type="button" className="button primary large" disabled={busy || locked.length > 0} onClick={() => act(async () => { await backend.startRun(id, connection.kind === 'studio' ? usd : Math.ceil(usd) || 1, connection.kind === 'studio' ? calls : undefined); mine.add(id); changed(); reload() })}>{busy ? 'Starting' : run ? 'Try again' : 'Go ahead'}</button></div>
       {error && <Failure message={error} />}
     </>
   )
@@ -169,12 +172,14 @@ function Verdict({ policy, spec }: { policy: Policy; spec: Spec }) {
     : <p>On examples I hadn’t used before, it {score}. That is promising, but there were too few to promise you {hundred(policy.goal.minUsable)}.</p>
 }
 
-function HandOver({ evaluation, policy }: { evaluation: Evaluation; policy: Policy }) {
+function HandOver({ evaluation, run, policy }: { evaluation: Evaluation; run: Run; policy: Policy }) {
   const brief = handoff(evaluation, policy)
   return (
     <>
       <p>Nothing has been switched on. Give this to whoever builds your software, or paste it into a coding agent. It says which service to call, how to check the answer, and what to do when it fails.</p>
       <div className="button-row"><CopyButton primary text={brief} label="Copy the instructions" /><button type="button" className="button" onClick={() => download(fileName(evaluation.spec.name, 'instructions.md'), brief, 'text/markdown')}><Download aria-hidden />Download</button></div>
+      <p>For a full build, upload the pipeline schematic to Codex, Cursor or Claude Code. It has every step, request, check and test in it.</p>
+      <PipelineButtons evaluation={evaluation} run={run} policy={policy} plain />
     </>
   )
 }

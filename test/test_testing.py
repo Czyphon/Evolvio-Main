@@ -142,6 +142,15 @@ class Testing(unittest.TestCase):
         self.assertIn("Put a check after ecb", told)
         self.assertEqual(self.client.get("/workflows").json()["workflows"], [])
 
+    def test_the_model_only_builds_what_the_plan_can_save(self):
+        filtered = dict(CACHED, components=["in: input 5000", "cache: filter 30%", *RATES["components"][1:]], connections=["in.items > cache", "cache.items > ecb", *RATES["connections"][1:]])
+        with self.groq(said("build_workflow", name="Rates", per="month", **filtered), said("build_workflow", name="Rates", per="month", message="Done.", **CACHED)) as post:
+            reply = self.post("/assistant", dict(prompt="Build a workflow for exchange rates on 5,000 invoices a month"))
+        self.assertIn("The filter component requires Pro", post.call_args.kwargs["json"]["messages"][-1]["content"])
+        self.assertNotIn("filter", [c["type"] for c in reply["build"]["workflow"]["components"]])
+        self.post("/workflows/save", dict(id="wf-agent", workflow=reply["build"]["workflow"], positions={}))
+        self.assertEqual([w["id"] for w in self.client.get("/workflows").json()["workflows"]], ["wf-agent"])
+
     def test_a_number_nobody_gave_it_is_never_shown(self):
         with self.groq(said("build_workflow", name="Rates", per="month", message="This saves you 87% and costs only $12.40 a month, which is great.", **CACHED)):
             reply = self.post("/assistant", dict(prompt="Build a workflow for exchange rates on 5,000 invoices a month"))

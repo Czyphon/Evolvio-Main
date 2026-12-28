@@ -81,6 +81,18 @@ Your own APIs only work where Evolvio runs on your computer, or where `EVOLVIO_O
 
 After a route is tested, **Evidence** and the Guided view both offer a brief to paste into a coding agent. It gives the order, requests, checks and fallback rule, and names keys only as environment variables.
 
+You can also download:
+
+- **Report (PDF)** from any finished evaluation, in both views.
+- **Workflow (PDF)** from the **Download** button in the workflow editor, or from a workflow the agent built.
+- **Pipeline schematic (PDF or JSON)** from a frozen route or any workflow. Upload it to Codex, Cursor or Claude Code. It has every step, request, check, limit and test, and the questions to settle before building. The two files say the same.
+
+The files are made in the browser, and keys are never in them.
+
+## Saving
+
+Any evaluation or workflow within your plan's limits can be saved, including the ones the agent plans and builds. Services that still need a key don't stop it: the key is asked for before the test runs.
+
 ## Deploy the demo
 
 To run a local production build with your development settings, use `npm run build` then `npm run start:local` from the activated Python environment. This serves the compiled app on localhost with the same .env and demo adapters as development.
@@ -161,6 +173,10 @@ src/fields.ts        The fields providers are compared on
 src/inputs.ts        Reads CSV and JSON files, in the browser
 src/exports.ts       The report and the evidence file
 src/handoff.ts       The brief for a coding agent
+src/schematic.ts     The pipeline schematic, from a route or a workflow
+src/services.ts      How each built-in service is called. Follows backend/adapters.py
+src/pdf/             Writes the PDFs, with the logo, without a library
+src/downloads.ts     Puts those files together when somebody asks for one
 dummy/engine/        Scoring, routes, hand-wired routes, the test on unseen inputs, and workflow pricing. The browser and Python run the same files
 dummy/runner.ts      Budget, retries and the order of calls
 dummy/service.ts     Everything the contract asks for, in memory

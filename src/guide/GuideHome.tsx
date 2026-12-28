@@ -1,17 +1,16 @@
 'use client'
-import { KeyRound } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
-import { num } from '../format.ts'
+import { and, num } from '../format.ts'
 import { Failure } from '../ui/bits.tsx'
 import { appendStep, askAgent, Plan, type Reply, type Service, type Step } from '../workspace/agent.ts'
 import { Actions, Composer, ConversationMemory, Steps } from '../workspace/AgentDock.tsx'
 import { messageOf, useAction, useProject, useWorkspace } from '../workspace/hooks.ts'
-import { AddKey } from '../workspace/SourceGraph.tsx'
-import { studioCall, useStudio } from '../workspace/Studio.tsx'
+import { MissingKeys } from '../workspace/SourceGraph.tsx'
+import { studioCall } from '../workspace/Studio.tsx'
 import { Rail, Stop } from './Rail.tsx'
-import { and, cost, mine, wait } from './words.ts'
+import { cost, mine, wait } from './words.ts'
 import './guide.css'
 
 const IDEAS = ['Exchange rates for our invoices', 'The weather where our stores are', 'Share prices for a weekly report', 'News about our industry', 'Word definitions for a learning app', 'Crypto prices for a dashboard']
@@ -61,12 +60,12 @@ const LEVELS = [{ value: 80, name: 'Most of the time', note: '80 out of 100' }, 
 
 function Review({ plan, need, onPlan, onRestart }: { plan: Plan; need: string; onPlan: (p: Plan) => void; onRestart: () => void }) {
   const { backend, changed, info } = useWorkspace(), project = useProject(), router = useRouter(), change = useAction('Recalculating the plan'), start = useAction('Saving the approved plan')
-  const { data: studio, retry } = useStudio(), [adding, setAdding] = useState<string>(), [volume, setVolume] = useState(String(plan.monthlyInputs))
+  const [volume, setVolume] = useState(String(plan.monthlyInputs))
   const locked = plan.providers.filter((p) => p.needsKey), spare = plan.providers.length + plan.others.length > 2
   const revise = (more: Partial<{ providers: string[]; monthlyInputs: number; qualityPercent: number; objective: string }>) => change.act(async () => onPlan(await studioCall('plans', Plan, {
     workload: plan.workload, providers: plan.providers.map((p) => p.id), monthlyInputs: plan.monthlyInputs, qualityPercent: plan.target, objective: plan.objective, need: need.slice(0, 300), ...more,
   })))
-  const save = async () => { const made = await backend.createEvaluation(project, plan.request!); mine.add(made.id); changed(); return made }
+  const save = async () => { const made = await backend.createEvaluation(project, plan.request); mine.add(made.id); changed(); return made }
   const go = () => start.act(async () => { const made = await save(); await backend.startRun(made.id, plan.usd, plan.calls); changed(); router.push(`/app/guide/${made.id}`) })
   const count = Number(volume), fine = Number.isInteger(count) && count >= 1 && count <= 1e9
   const tag = (p: Service) => <span className={p.needsKey ? 'tag' : 'tag good'}>{p.needsKey ? 'Needs a free account' : p.pricePerCall ? `${cost(p.pricePerCall)} each` : 'Free, no sign-up'}</span>
@@ -94,24 +93,18 @@ function Review({ plan, need, onPlan, onRestart }: { plan: Plan; need: string; o
               )
             })}
           </ul>
-          {locked.length > 0 && !adding && (
-            <div className="ask-key"><KeyRound aria-hidden /><p>{and(locked.map((p) => p.name))} {locked.length === 1 ? 'asks' : 'ask'} for a key, a password you get when you make a free account on {locked.length === 1 ? 'its' : 'their'} website. If someone else looks after that, ask them for it.</p>{locked.map((p) => <button key={p.id} type="button" className="button small" onClick={() => setAdding(p.id)}>Enter the {p.name} key</button>)}</div>
-          )}
-          {adding && studio && <AddKey provider={studio.providers.find((p) => p.id === adding)!} vault={studio.vault} cancel={() => setAdding(undefined)} onAdded={() => { setAdding(undefined); retry(); revise({}) }} />}
+          <MissingKeys services={locked} onAdded={() => revise({})}>{and(locked.map((p) => p.name))} {locked.length === 1 ? 'asks' : 'ask'} for a key, a password you get when you make a free account on {locked.length === 1 ? 'its' : 'their'} website. If someone else looks after that, save this for later and ask them for it.</MissingKeys>
         </Stop>
         <Stop state="now" title="Try them out">
-          {plan.request ? (
-            <>
-              <p>I’ll ask each one about the same {num(plan.inputs)} {plan.unit}. That is {num(plan.calls)} small requests, and takes {wait(plan.seconds)}. {plan.setAside > 0 && `I’ll keep ${num(plan.setAside)} of them back to double-check my answer.`}</p>
-              {!plan.enough && <p className="callout">One of these services allows too few requests a day for a full test. I can show you how they answer, but not recommend one.</p>}
-              <p><strong>{plan.usd ? `It can cost at most ${cost(plan.usd)}.` : 'It costs nothing at the prices set here.'}</strong> {plan.usd ? 'I stop before going over.' : 'If your company has a paid account with one of them, check its price first.'}</p>
-              <div className="button-row">
-                <button type="button" className="button primary large" disabled={start.busy || change.busy || locked.length > 0} onClick={go}>{start.busy ? 'Starting' : 'Go ahead'}</button>
-                <button type="button" className="button large" disabled={start.busy || change.busy || locked.length > 0} onClick={() => start.act(async () => { const made = await save(); router.push(`/app/guide/${made.id}`) })}>Save for later</button>
-              </div>
-              <p className="hint">By going ahead, you confirm you may use these services for this. The examples are public, and nothing of yours is sent.</p>
-            </>
-          ) : <p className="callout">Today’s allowance for one of these services is used up. Choose another, or come back tomorrow.</p>}
+          <p>I’ll ask each one about the same {num(plan.inputs)} {plan.unit}. That is {num(plan.calls)} small requests, and takes {wait(plan.seconds)}. {plan.setAside > 0 && `I’ll keep ${num(plan.setAside)} of them back to double-check my answer.`}</p>
+          {!plan.enough && <p className="callout">One of these services allows too few requests a day for a full test. I can show you how they answer, but not recommend one.</p>}
+          <p><strong>{plan.usd ? `It can cost at most ${cost(plan.usd)}.` : 'It costs nothing at the prices set here.'}</strong> {plan.usd ? 'I stop before going over.' : 'If your company has a paid account with one of them, check its price first.'}</p>
+          {plan.waits && <p className="callout">Today’s allowance for one of these services is used up. Save this for later and start it tomorrow, or choose another service.</p>}
+          <div className="button-row">
+            <button type="button" className="button primary large" disabled={start.busy || change.busy || plan.waits || locked.length > 0} onClick={go}>{start.busy ? 'Starting' : 'Go ahead'}</button>
+            <button type="button" className="button large" disabled={start.busy || change.busy} onClick={() => start.act(async () => { const made = await save(); router.push(`/app/guide/${made.id}`) })}>Save for later</button>
+          </div>
+          <p className="hint">By going ahead, you confirm you may use these services for this. The examples are public, and nothing of yours is sent.</p>
           {(start.error || change.error) && <Failure message={(start.error || change.error)!} />}
         </Stop>
         <Stop state="later" title="Tell you which to use" />

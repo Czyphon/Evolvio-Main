@@ -241,6 +241,36 @@ class StudioTests(unittest.TestCase):
         self.assertNotIn("test-serpapi-key", evidence.text)
         self.assertIn('"open":null', evidence.text)
 
+    def test_saves_before_a_key_is_added_and_runs_once_it_is(self):
+        plan = self.post("/plans", dict(workload="news"))
+        self.assertTrue(all(p["needsKey"] for p in plan["providers"]))
+        with patch("backend.adapters.fetch") as fetch:
+            ev = self.post("/projects/private/evaluations", plan["request"])
+            path = "/evaluations/" + ev["id"]
+            self.assertEqual([e["id"] for e in self.client.get("/projects/private/evaluations").json()["evaluations"]], [ev["id"]])
+            self.assertEqual({p["credential"] for p in self.client.get(path).json()["spec"]["providers"]}, {"missing"})
+            approval = dict(spendCap=0, callCap=plan["calls"])
+            refused = self.client.post(path + "/runs", json=approval)
+            self.assertEqual((refused.status_code, refused.json()["error"]["message"]), (400, "Add a key for GNews and The News API to run this. The evaluation is saved."))
+            first = plan["providers"][0]["id"]
+            self.assertIn("Add a key for", self.client.post(f"{path}/preview/{first}", json=dict(spendCap=0, callCap=1)).json()["error"]["message"])
+            fetch.assert_not_called()
+        self.assertIsNone(self.client.get(path).json()["runId"])
+        for pid in ("gnews", "the-news-api"):
+            self.post(f"/providers/{pid}/credential", dict(key="fixture-" + pid))
+        self.assertEqual({p["credential"] for p in self.client.get(path).json()["spec"]["providers"]}, {"set"})
+        run, sent = self.post(path + "/runs", approval), {}
+
+        def answer(provider, _inputs, key):
+            sent[provider["id"]] = key
+            return 200, json.dumps(dict(articles=[]))
+
+        with patch("backend.adapters.fetch", side_effect=answer), patch("backend.runner.quota", return_value=0):
+            runner.execute(*runner.claim(), threading.Event())
+        self.assertEqual(sent, {"gnews": "fixture-gnews", "the-news-api": "fixture-the-news-api"})
+        self.assertEqual(self.client.get("/runs/" + run["id"]).json()["status"], "done")
+        self.assertNotIn("fixture-", self.client.get(path).text)
+
     def test_key_binding_blocks_dispatch_after_rotation(self):
         for pid in ("alpha-vantage","twelve-data"):
             self.post("/providers/"+pid+"/settings", settings(pid, key="fixture-secret-"+pid))

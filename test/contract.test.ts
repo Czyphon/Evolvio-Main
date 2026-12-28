@@ -132,6 +132,15 @@ describe.each(adapters)('$name adapter', ({ name, make }) => {
     await expect(backend.addProvider(draft)).rejects.toThrow(/already a provider/)
   })
 
+  it('saves an evaluation before a key is there, and refuses to run it until then', async () => {
+    const locked = await backend.addProvider({ name: 'Keyless', endpoint: `${host}/quillgate/lookup?domain={domain}`, auth: 'bearer', authName: '', pricePerCall: 0, billsFailures: false, timeoutMs: 1500, mapping: { legal_name: 'a', employee_count: 'b', country: 'c' } })
+    expect(locked.credential).toBe('missing')
+    const { id } = await backend.createEvaluation(PROJECT, { ...small, name: 'No key yet', providerIds: ['larkfield', locked.id], goal: { ...small.goal, allowed: ['larkfield', locked.id] } })
+    expect((await backend.listEvaluations(PROJECT)).some((e) => e.id === id)).toBe(true)
+    await expect(backend.startRun(id, 20)).rejects.toThrow('Add a key for Keyless to run this. The evaluation is saved.')
+    expect((await backend.getEvaluation(id)).runId).toBeNull()
+  })
+
   it('benchmarks one more provider on a finished run, and keeps the run as it was', async () => {
     const { id } = await backend.createEvaluation(PROJECT, { ...small, name: 'Room for one more', providerIds: ['larkfield', 'ternway'], goal: { ...small.goal, allowed: ['larkfield', 'ternway'] } })
     const base = await finish((await backend.startRun(id, 20)).id), before = await backend.getRun(base.id)

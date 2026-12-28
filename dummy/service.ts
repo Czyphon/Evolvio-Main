@@ -241,7 +241,6 @@ export function createService({ now = Date.now, host, live, storage }: Options) 
     const required = request.fields.filter((f) => f.required)
     if (!required.length) refuse('Mark at least one field as required. Otherwise every answer would count.')
     for (const p of chosen) {
-      if (p.credential === 'missing') refuse(`${p.name} has no key yet.`)
       for (const f of required) if (!p.mapping[f.id]) refuse(`${p.name} has no mapping for ${f.label}, which is required.`)
       for (const [, column] of p.endpoint.matchAll(/\{(\w+)\}/g)) if (!request.cases.every((c) => c.input[column])) refuse(`${p.name} needs a "${column}" value for every input.`)
     }
@@ -415,6 +414,9 @@ export function createService({ now = Date.now, host, live, storage }: Options) 
       const last = e.runId ? runOf(e.runId) : null
       if (last && isActive(last.status)) refuse('This evaluation is already running.')
       if (last?.status === 'done') refuse('This evaluation already has a finished run. Create a new evaluation to test again.')
+      // It could be saved without a key. It can't be run without one.
+      const locked = e.spec.providers.filter((p) => p.credential === 'missing' && !keys.has(p.id)).map((p) => p.name)
+      if (locked.length) refuse(`Add a key for ${locked.join(' and ')} to run this. The evaluation is saved.`)
       const run = begin(e, spendCap)
       save()
       return toRun(run)

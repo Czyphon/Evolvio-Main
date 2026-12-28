@@ -1,17 +1,21 @@
 'use client'
-import { ArrowUp, Maximize2, X } from 'lucide-react'
+import { ArrowUp, Check, Maximize2, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { num, pct, price as unitPrice, usd } from '../format.ts'
+import { downloadPipeline, downloadWorkflow, type As } from '../downloads.ts'
+import { and, num, pct, price as unitPrice, usd } from '../format.ts'
 import { Failure } from '../ui/bits.tsx'
 import { library, newWorkflowId, type Workflow } from '../workflow/contract.ts'
 import { price } from '../../dummy/engine/workflow.ts'
 import { Thumbnail } from '../workflow/view.tsx'
+import { DownloadMenu } from '../ui/Menu.tsx'
 import { Progress } from '../ui/Progress.tsx'
 import { LookupCard, type LookupState } from './LookupCard.tsx'
 import { EquityApproval, EquityResults } from '../workflow/EquityPanel.tsx'
+import { planProblem } from '../workflow/Scenarios.tsx'
 import { useTests } from '../workflow/TestPanel.tsx'
+import { showPlans } from './PlanPicker.tsx'
 import { studioCall, useStudio } from './Studio.tsx'
 import { Conversation, agentStatus, appendStep, askAgent, type Edit, type Plan, type Reply, type Step } from './agent.ts'
 import { Bar } from './Bar.tsx'
@@ -33,7 +37,9 @@ export interface Subject {
   onEdit?: (edit: Edit) => void
 }
 const snapshot = (subject: Subject) => JSON.stringify([subject.key, subject.workflow, subject.sourceGraph])
-interface Turn { prompt: string; original?: string; applied?: boolean; steps: Step[]; lookup?: LookupState; reply?: Reply; error?: string }
+/** What was saved from an answer, so it isn't saved twice. */
+type Kept = { plan?: string; build?: string }
+interface Turn { prompt: string; kept?: Kept; original?: string; applied?: boolean; steps: Step[]; lookup?: LookupState; reply?: Reply; error?: string }
 interface Agent {
   open: boolean
   setOpen: (open: boolean) => void
@@ -169,6 +175,7 @@ function Chat({ subject }: { subject: Subject }) {
   if (connection.kind !== 'studio') return (
     <div className="chat"><div className="chat-log"><div className="chat-start"><p>The agent works with the built-in service. Your sample data stays as it is.</p><button type="button" className="button" onClick={() => connect({ kind: 'studio' })}>Switch to the built-in service</button></div></div></div>
   )
+  const amend = (at: number, more: (t: Turn) => Partial<Turn>) => setThreads(old => ({ ...old, [subject.key]: (old[subject.key] ?? []).map((t, i) => i === at ? { ...t, ...more(t) } : t) }))
   const ask = async (prompt: string) => {
     const at = turns.length, change = (next: (t: Turn) => Turn) => setThreads((old) => ({ ...old, [subject.key]: (old[subject.key] ?? []).map((t, i) => (i === at ? next(t) : t)) }))
     setThreads((old) => ({ ...old, [subject.key]: [...(old[subject.key] ?? []), { prompt, steps: [], original: snapshot(subject) }] }))
@@ -194,8 +201,7 @@ function Chat({ subject }: { subject: Subject }) {
             <section key={i} className="turn" aria-live={i === turns.length - 1 ? 'polite' : undefined}>
               <h3>{t.prompt}</h3>
               {(steps.length > 0 || (!t.reply && !t.error)) && <Steps steps={steps} busy={!t.reply && !t.error} />}
-              {t.reply && <><p>{t.reply.answer}</p><Actions reply={t.reply} subject={subject} applied={t.applied} stale={t.original !== snapshot(subject)} lookup={t.lookup} onLookup={lookup => setThreads(old => ({ ...old,
-                [subject.key]: old[subject.key].map((turn, index) => index === i ? { ...turn, lookup } : turn) }))} /><small>{t.reply.source === 'Groq' ? (t.reply.written ? 'Planned and written by Groq. Evolvio checked every number.' : 'Planned by Groq. Every number comes from Evolvio.') : t.reply.why ?? 'Worked out on this service, without a language model.'}</small></>}
+              {t.reply && <><p>{t.reply.answer}</p><Actions reply={t.reply} subject={subject} applied={t.applied} stale={t.original !== snapshot(subject)} lookup={t.lookup} onLookup={lookup => amend(i, () => ({ lookup }))} kept={t.kept} onKept={kept => amend(i, turn => ({ kept: { ...turn.kept, ...kept } }))} /><small>{t.reply.source === 'Groq' ? (t.reply.written ? 'Planned and written by Groq. Evolvio checked every number.' : 'Planned by Groq. Every number comes from Evolvio.') : t.reply.why ?? 'Worked out on this service, without a language model.'}</small></>}
               {t.error && <Failure message={t.error} onRetry={() => ask(t.prompt)} />}
             </section>
           )
@@ -210,8 +216,9 @@ function Chat({ subject }: { subject: Subject }) {
 }
 
 /** Edits are scoped to the graph that was open when the user asked. */
-export function Actions({ reply, subject, lookup, onLookup, applied, stale }: { reply: Reply; applied?: boolean; stale?: boolean; subject?: Subject; lookup?: LookupState; onLookup?: (state: LookupState) => void }) {
-  const [visible, setVisible] = useState(6)
+export function Actions({ reply, subject, lookup, onLookup, applied, stale, kept, onKept }: { reply: Reply; kept?: Kept; onKept?: (kept: Kept) => void; applied?: boolean; stale?: boolean; subject?: Subject; lookup?: LookupState; onLookup?: (state: LookupState) => void }) {
+  const [visible, setVisible] = useState(6), [own, setOwn] = useState<Kept>({}), saved = kept ?? own
+  const keep = onKept ?? ((more: Kept) => setOwn((old) => ({ ...old, ...more })))
   return (
     <>
       {reply.capabilities && <ToolList groups={reply.capabilities} expanded />}
@@ -232,7 +239,7 @@ export function Actions({ reply, subject, lookup, onLookup, applied, stale }: { 
       {!applied && (reply.edits || reply.selection) && (stale || reply.apply) && <p className="hint">The editor changed or could not accept this update. Ask again on the current graph.</p>}
       {reply.selection && !reply.apply && !stale && <button type="button" className="button small" onClick={() => subject?.onApply?.(reply)}>Use this selection</button>}
       {reply.lookup && <LookupCard request={reply.lookup} state={lookup} onChange={onLookup} />}
-      {reply.plan && <PlanCard plan={reply.plan} />}
+      {reply.plan && <PlanCard plan={reply.plan} saved={saved.plan} onSaved={(plan) => keep({ plan })} />}
       {reply.workflow && subject?.evaluationId && (
         <div className="act">
           <strong>Monthly workflow</strong>
@@ -240,7 +247,7 @@ export function Actions({ reply, subject, lookup, onLookup, applied, stale }: { 
           <Link className="button small" href={`/app/evaluations/${subject.evaluationId}/workflow?${new URLSearchParams({ primary: reply.workflow.primary, fallback: reply.workflow.fallback ?? '' })}`}>Open it on the canvas</Link>
         </div>
       )}
-      {reply.build && <BuildCard build={reply.build} />}
+      {reply.build && <BuildCard build={reply.build} saved={saved.build} onSaved={(build) => keep({ build })} />}
       {subject && reply.edits?.map((edit) => (
         <div className="act" key={edit.id}>
           <strong>{edit.title}</strong>
@@ -253,23 +260,33 @@ export function Actions({ reply, subject, lookup, onLookup, applied, stale }: { 
   )
 }
 
-/** A workflow the agent put together. Opening it saves it, and calls nobody. */
-function BuildCard({ build: { workflow, calls, totalMicros, usable, receipt } }: { build: NonNullable<Reply['build']> }) {
-  const { connection, changed } = useWorkspace(), router = useRouter(), { busy, error, act } = useAction('Saving the workflow'), [saved, setSaved] = useState<string>()
-  const open = () => act(async () => {
-    const id = saved ?? newWorkflowId()
-    if (!saved) { await library(connection.kind === 'studio').save({ id, workflow, positions: {} }); setSaved(id); changed() }
-    router.push(`/app/workflows?open=${id}`)
-  })
+/** A workflow the agent put together. Saving or opening it calls nobody. */
+function BuildCard({ build: { workflow, calls, totalMicros, usable, receipt }, saved, onSaved }: { build: NonNullable<Reply['build']>; saved?: string; onSaved: (id: string) => void }) {
+  const { backend, connection, changed, info: { subscription } } = useWorkspace(), router = useRouter(), { busy, error, act } = useAction('Saving the workflow'), store = library(connection.kind === 'studio')
+  const over = planProblem(workflow, subscription?.plans[subscription.tier])
+  const files = useAction('Preparing the download'), pipeline = (as: As) => () => files.act(async () => downloadPipeline(as, workflow, saved ?? null, await backend.listProviders()))
+  const save = async () => { const id = newWorkflowId(); await store.save({ id, workflow, positions: {} }); onSaved(id); changed(); return id }
+  // One that was deleted since is saved again, so opening it always works.
+  const open = () => act(async () => { const id = saved && (await store.list()).some((w) => w.id === saved) ? saved : await save(); router.push(`/app/workflows?open=${id}`) })
   return (
     <div className="act built">
       <Thumbnail workflow={workflow} quote={price(workflow)} />
       <strong>{workflow.name}</strong>
       {!workflow.equity && <dl><div><dt>Calls a {workflow.per}</dt><dd>{num(Math.round(calls))}</dd></div><div><dt>Cost</dt><dd>{usd(totalMicros / 1e6)}</dd></div>{usable !== null && <div><dt>Usable, estimated</dt><dd>{pct(usable)}</dd></div>}</dl>}
       {workflow.equity && connection.kind === 'studio' && <BatchRun workflow={workflow} receipt={receipt} />}
-      <button type="button" className="button small primary" disabled={busy} onClick={open}>{busy ? 'Opening' : 'Open on the canvas'}</button>
-      <p className="hint">Saves it to your workflows. You can change and test it there.</p>
-      {error && <Failure message={error} />}
+      {over && !saved ? <><p>{over} Switch plans to save it, or ask for a smaller one.</p><button type="button" className="button small" onClick={showPlans}>Compare plans</button></> : <>
+        <div className="button-row">
+          {!saved && <button type="button" className="button small primary" disabled={busy} onClick={() => act(async () => { await save() })}>{busy ? 'Saving' : 'Save workflow'}</button>}
+          <button type="button" className="button small" disabled={busy} onClick={open}>Open on the canvas</button>
+        </div>
+        {saved ? <p className="hint" role="status"><Check className="inline-check" aria-hidden />Saved to your workflows</p> : <p className="hint">Opening it saves it too. You can change and test it there.</p>}
+      </>}
+      <DownloadMenu busy={files.busy} choices={[
+        { label: 'Workflow (PDF)', about: 'The drawing, the parts and the estimate', run: () => files.act(() => downloadWorkflow(workflow, price(workflow))) },
+        { label: 'Pipeline schematic (PDF)', about: 'Everything Codex, Cursor or Claude Code needs to build it', run: pipeline('pdf') },
+        { label: 'Pipeline schematic (JSON)', about: 'The same, in a form programs read', run: pipeline('json') },
+      ]} />
+      {(error ?? files.error) && <Failure message={(error ?? files.error)!} />}
     </div>
   )
 }
@@ -292,7 +309,7 @@ function BatchRun({ workflow, receipt }: Pick<NonNullable<Reply['build']>, 'work
   </div>
 }
 
-function PlanCard({ plan }: { plan: Plan }) {
+function PlanCard({ plan, saved, onSaved }: { plan: Plan; saved?: string; onSaved: (id: string) => void }) {
   const { backend, changed } = useWorkspace(), project = useProject(), router = useRouter(), { busy, error, act } = useAction('Saving the benchmark plan')
   const locked = plan.providers.filter((p) => p.needsKey), details = `/app/new?${new URLSearchParams({ workload: plan.workload, providers: plan.providers.map((p) => p.id).join(), target: String(plan.target), objective: plan.objective, monthly: String(plan.monthlyInputs), sample: 'full' })}`
   return (
@@ -303,12 +320,14 @@ function PlanCard({ plan }: { plan: Plan }) {
         <div><dt>Inputs</dt><dd>{num(plan.inputs)}, {num(plan.setAside)} set aside</dd></div><div><dt>Calls</dt><dd>{num(plan.calls)}</dd></div>
         <div><dt>Most it can cost</dt><dd>{usd(plan.usd)}</dd></div><div><dt>Target</dt><dd>{plan.target}% usable</dd></div>
       </dl>
-      {locked.length > 0 && <p>{locked.map((p) => p.name).join(' and ')} {locked.length === 1 ? 'needs' : 'need'} a key. Add it under “Change details”.</p>}
+      {!saved && locked.length > 0 && <p>{and(locked.map((p) => p.name))} {locked.length === 1 ? 'needs' : 'need'} a key before it can run. You can save it now and add the key next.</p>}
+      {!saved && plan.waits && <p>Today’s allowance for one of these services is used up. Save it now and run it tomorrow.</p>}
       <div className="button-row">
-        <button type="button" className="button small primary" disabled={busy || !plan.request || locked.length > 0} onClick={() => act(async () => { const made = await backend.createEvaluation(project, plan.request!); changed(); router.push(`/app/evaluations/${made.id}/setup`) })}>{busy ? 'Saving' : 'Save this test'}</button>
+        {saved ? <Link className="button small" href={`/app/evaluations/${saved}/setup`}>Open the saved test</Link>
+          : <button type="button" className="button small primary" disabled={busy} onClick={() => act(async () => { const made = await backend.createEvaluation(project, plan.request); onSaved(made.id); changed(); router.push(`/app/evaluations/${made.id}/setup`) })}>{busy ? 'Saving' : 'Save this test'}</button>}
         <Link className="button small" href={details}>Change details</Link>
       </div>
-      <p className="hint">Saving calls nobody. You approve the run next.</p>
+      <p className="hint">{saved ? 'Saved to your evaluations.' : 'Saving calls nobody. You approve the run next.'}</p>
       {error && <Failure message={error} />}
     </div>
   )

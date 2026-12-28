@@ -92,7 +92,7 @@ Use the same HTTPS domain and browser profile throughout. Try these paths on the
 | `/app/providers` | Yahoo and Google Finance appear when enabled. Saving keys is available with a valid vault key. |
 | `/app/assistant` | The agent shows progress and identifies whether Groq or local rules handled the turn. |
 
-Ask the agent to **build a five-minute Yahoo pipeline for NVDA, AAPL, MSFT and ORCL for a recent completed US trading date, roll up to 15 minutes and compare to native daily bars**. Supply an explicit date. Check that all four symbols appear. Inspect the configured cost before approving up to eight logical calls. A full regular session should have 78 five-minute bars for each ticker. Check a chart, download the CSV and save the workflow with **Open on the canvas**.
+Ask the agent to **build a five-minute Yahoo pipeline for NVDA, AAPL, MSFT and ORCL for a recent completed US trading date, roll up to 15 minutes and compare to native daily bars**. Supply an explicit date. Check that all four symbols appear. Inspect the configured cost before approving up to eight logical calls. A full regular session should have 78 five-minute bars for each ticker. Check a chart, download the CSV and choose **Save workflow**. Then open it on the canvas and try **Download** for the PDF and the pipeline schematic.
 
 Redeploy the application service once the run is finished. Reopen the same browser and confirm the workflow and history survived. For a credential check, use a disposable test key, verify it remains configured after redeployment and remove it. Real outbound requests can still be affected by vendor terms, account permissions, quotas and the hosting network.
 

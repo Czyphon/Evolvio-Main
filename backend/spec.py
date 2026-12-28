@@ -71,7 +71,6 @@ def freeze(request, available):
     selected = [by_id[i] for i in ids]
     group = selected[0]["workload"]
     require(all(p["workload"] == group for p in selected), "Choose providers for the same workload.")
-    require(all(p["credential"] != "missing" for p in selected), "Add the missing keys in Providers first.")
     allowed = {f["id"]: f for f in adapters.fields(group)}
     required = {f.id for f in request.fields if f.required}
     require(all(required.issubset(p["mapping"]) for p in selected), "Require only fields supported by every provider.")

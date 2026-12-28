@@ -8,7 +8,6 @@ export const outOf = (r: Rate) => (!r.of ? 'not measured' : r.count === r.of ? `
 export const hundred = (n: number) => `${Math.floor(n * 100 + 1e-9)} out of 100`
 export const seconds = (ms: number | null) => (ms === null ? 'Not measured' : ms < 1000 ? 'Under a second' : `About ${(ms / 1000).toFixed(1)} seconds`)
 export const wait = (s: number) => (s < 50 ? 'less than a minute' : s < 90 ? 'about a minute' : `about ${Math.round(s / 60)} minutes`)
-export const and = (list: string[]) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`)
 export const cost = (n: number) => (n === 0 ? 'Nothing' : n < 0.01 ? 'Less than a cent' : usd(n))
 
 export const nameIn = (spec: Spec) => (id: string) => spec.providers.find((p) => p.id === id)?.name ?? id

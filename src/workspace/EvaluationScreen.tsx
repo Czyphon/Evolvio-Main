@@ -5,7 +5,7 @@ import { isActive, type Evaluation, type Run } from '../backend/contract.ts'
 import { Failure, Loading, ResultTag } from '../ui/bits.tsx'
 import { EvaluationWorkflow } from '../workflow/WorkflowScreen.tsx'
 import { BenchmarkStep } from './BenchmarkStep.tsx'
-import { EvidenceStep } from './EvidenceStep.tsx'
+import { EvidenceStep, ReportButton } from './EvidenceStep.tsx'
 import { useEvaluation, useWorkspace } from './hooks.ts'
 import { OptimizeStep } from './OptimizeStep.tsx'
 import { SetupStep } from './SetupStep.tsx'
@@ -40,6 +40,7 @@ export function EvaluationScreen({ id, step: asked }: { id: string; step?: strin
   return (
     <>
       <Bar title={evaluation.spec.name} before={<Link href="/app">Evaluations</Link>} after={<ResultTag result={evaluation.result} />}>
+        {done && <ReportButton evaluation={evaluation} run={run} />}
         <Link className="button plain" href={`/app/guide/${id}`}>Plain summary</Link>
       </Bar>
       <header className="case-head">

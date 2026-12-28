@@ -125,7 +125,7 @@ it('switches the open workspace without discarding a Pro workflow', async () => 
   await user.click(screen.getByRole('button', { name: /^Pro plan/ }))
   await user.click(screen.getByRole('button', { name: 'Switch to Free' }))
   expect(await screen.findByText('View only')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Export as a file' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy()
   expect(asked.filter(r => r.path === 'workflows/save')).toHaveLength(1)
   expect(asked.filter(r => r.path === 'tests')).toHaveLength(0)
 })

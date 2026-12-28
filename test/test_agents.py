@@ -60,10 +60,10 @@ class AgentTests(unittest.TestCase):
                 plan = self.post("/plans", dict(workload=workload))
                 self.assertTrue(plan["enough"] or workload == "news" or any(p["needsKey"] for p in plan["providers"]), workload)
                 self.assertEqual(plan["calls"], plan["inputs"] * len(plan["providers"]))
-                if not any(p["needsKey"] for p in plan["providers"]):
-                    spec = self.post("/projects/private/evaluations", plan["request"])["spec"]
-                    self.assertEqual((spec["inputs"], spec["holdout"], spec["duplicatesRemoved"]), (plan["inputs"], plan["setAside"], 0), workload)
-                    self.assertGreaterEqual(spec["training"], 30)
+                spec = self.post("/projects/private/evaluations", plan["request"])["spec"]
+                self.assertEqual((spec["inputs"], spec["holdout"], spec["duplicatesRemoved"]), (plan["inputs"], plan["setAside"], 0), workload)
+                self.assertGreaterEqual(spec["training"], 30 if plan["enough"] else 1)
+            self.assertEqual(len(self.client.get("/projects/private/evaluations").json()["evaluations"]), len(adapters.GROUPS))
             fetch.assert_not_called()
 
     def test_sample_is_large_enough_for_a_verdict(self):
@@ -80,7 +80,13 @@ class AgentTests(unittest.TestCase):
         self.assertEqual((plan["inputs"], plan["enough"]), (12, False))
         with store.transaction(True) as db:
             db.put(self.owner, "quota", "ecb", dict(date=store.now()[:10], count=runner.daily_limit("ecb")))
-        self.assertIsNone(self.post("/plans", dict(workload="fx_daily_reference_rate"))["request"])
+        plan = self.post("/plans", dict(workload="fx_daily_reference_rate"))
+        self.assertEqual((plan["waits"], plan["enough"]), (True, True))
+        # It can be saved today and run tomorrow.
+        ev = self.post("/projects/private/evaluations", plan["request"])
+        refused = self.post(f"/evaluations/{ev['id']}/runs", dict(spendCap=0, callCap=plan["calls"]), 400)
+        self.assertIn("allowance for European Central Bank is used up", refused["error"]["message"])
+        self.assertEqual(self.client.get("/evaluations/" + ev["id"]).json()["result"], "ready")
         for bad in [dict(workload="nope"), dict(workload="crypto_usd", providers=["ecb", "kraken"]), dict(workload="crypto_usd", providers=["kraken"])]:
             self.post("/plans", bad, 400)
 

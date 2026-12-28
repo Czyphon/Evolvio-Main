@@ -9,8 +9,8 @@ export type Service = z.infer<typeof Service>
 /** A whole test, worked out and ready to approve. `request` is what would be saved. */
 export const Plan = z.object({
   workload: z.string(), title: z.string(), gives: z.string(), unit: z.string(), providers: z.array(Service), others: z.array(Service),
-  inputs: z.int(), setAside: z.int(), enough: z.boolean(), calls: z.int(), usd: z.number(), seconds: z.number(),
-  monthlyInputs: z.int(), monthlyUsd: z.number(), target: z.int(), objective: z.enum(['cost', 'quality']), warning: z.string(), request: NewEvaluation.nullable(),
+  inputs: z.int(), setAside: z.int(), enough: z.boolean(), /** Nothing is left of today's allowance, so it can be saved now and run tomorrow. */ waits: z.boolean(), calls: z.int(), usd: z.number(), seconds: z.number(),
+  monthlyInputs: z.int(), monthlyUsd: z.number(), target: z.int(), objective: z.enum(['cost', 'quality']), warning: z.string(), request: NewEvaluation,
 })
 export type Plan = z.infer<typeof Plan>
 
@@ -42,7 +42,7 @@ export const Reply = z.object({
   workflow: z.object({ primary: z.string(), fallback: z.string().nullable(), inputs: z.int(), calls: z.number(), monthlyUSD: z.number(), usable: z.number() }).optional(),
   edits: z.array(Edit).optional(), apply: z.boolean().optional(), selection: Selection.optional(),
   capabilities: Capabilities.optional(), matches: z.array(Match).optional(),
-  /** A workflow put together from nothing. It isn't saved until someone opens it. */
+  /** A workflow put together from nothing. It isn't saved until someone asks for that or opens it. */
   build: z.object({ receipt: z.object({ thread: z.string(), id: z.string() }).optional(), workflow: Workflow, calls: z.number(), totalMicros: z.number(), usable: z.number().nullable() }).optional(),
   /** Whether the answer is the model's own words, and why it wasn't used when it wasn't. */
   written: z.boolean().optional(), why: z.string().nullable().optional(),

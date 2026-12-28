@@ -100,8 +100,10 @@ export type Saved = z.infer<typeof Saved>
 
 async function request<T>(path: string, schema: z.ZodType<T>, signal?: AbortSignal, body?: object) {
   let response: Response
+  const sent = body && JSON.stringify(body)
   try {
-    response = await fetch('/api/demo/' + path, { ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), signal })
+    // A small one still goes out when the page is being left, which is when the last change may be saved.
+    response = await fetch('/api/demo/' + path, { ...(sent && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: sent, keepalive: sent.length < 20_000 }), signal })
   } catch (error) {
     if (signal?.aborted) throw error
     throw new BackendError('The workflow service could not be reached.', 'unreachable')

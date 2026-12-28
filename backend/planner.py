@@ -79,6 +79,10 @@ def plan(request: Request, providers, used, speed):
     title, gives, unit = PLAIN[request.workload]
     pool = samples.inputs(request.workload)
     left = min(runner.daily_limit(i) - used.get(i, 0) for i in ids)
+    # With nothing left today it is planned for a fresh day, so it can be saved now and run tomorrow.
+    waits = left < 1
+    if waits:
+        left = min(map(runner.daily_limit, ids))
     size, aside = sample_size(request.qualityPercent / 100, max(0, min(len(pool), left)))
     if "google-finance" in ids:
         size, aside = min(size, 60), min(aside, 30)
@@ -89,12 +93,12 @@ def plan(request: Request, providers, used, speed):
         workload=request.workload, title=title, gives=gives, unit=unit,
         providers=[dict(id=p["id"], name=p["name"], about=ABOUT.get(p["id"], ""), needsKey=p["credential"] == "missing", pricePerCall=p["pricePerCall"]) for p in chosen],
         others=[dict(id=p["id"], name=p["name"], about=ABOUT.get(p["id"], ""), needsKey=p["credential"] == "missing", pricePerCall=p["pricePerCall"]) for p in by_id.values() if p["id"] not in ids],
-        inputs=size, setAside=aside, enough=size - aside >= 30 and aside > 0, calls=size * len(ids), usd=round(price * size, 6),
+        inputs=size, setAside=aside, enough=size - aside >= 30 and aside > 0, waits=waits, calls=size * len(ids), usd=round(price * size, 6),
         # Calls go out one at a time, so the slowest limit is either the pace a service allows or the answers themselves.
         seconds=round(size * max(max(runner.pace(i) for i in ids), sum(speed.get(i, 1.2) for i in ids))),
         monthlyInputs=request.monthlyInputs, monthlyUsd=round(price * request.monthlyInputs, 6), target=request.qualityPercent, objective=request.objective,
         warning=adapters.GROUPS[request.workload][4],
-        request=None if size < 1 else dict(
+        request=dict(
             name=title, useCase=request.need, providerIds=ids, fields=fields, acceptance="checks", segmentBy=None, monthlyInputs=request.monthlyInputs,
             holdoutShare=round(aside / size, 6), splitBy="entity", cases=cases,
             goal=dict(objective=request.objective, minUsable=request.qualityPercent / 100, maxCostPer1k=None, deadlineMs=None, allowed=ids, maxCalls=2)))

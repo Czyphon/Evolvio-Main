@@ -1,9 +1,8 @@
 // A frozen route in words a coding agent, or a person, can build from without opening Evolvio.
 
 import type { Evaluation, Policy } from './backend/contract.ts'
-import { ms, num, pct, share, usd } from './format.ts'
-
-const envName = (id: string) => `${id.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_API_KEY`
+import { and, ms, num, pct, share, usd } from './format.ts'
+import { keysOf } from './services.ts'
 
 export function handoff({ spec }: Evaluation, policy: Policy) {
   const name = (id: string) => spec.providers.find((p) => p.id === id)!.name, used = new Set(policy.segments.flatMap((s) => [s.route.first, s.route.then]).filter(Boolean)), required = spec.fields.filter((f) => f.required)
@@ -18,7 +17,7 @@ export function handoff({ spec }: Evaluation, policy: Policy) {
     '## Requests', '',
     ...spec.providers.filter((p) => used.has(p.id)).flatMap((p) => [
       `### ${p.name}`, `- GET ${p.endpoint}`,
-      `- Key: ${p.auth === 'none' ? 'none' : `read it from the environment, for example ${envName(p.id)}. Send it ${p.auth === 'bearer' ? 'as a bearer token' : p.auth === 'header' ? `in the ${p.authName} header` : `as the ${p.authName} parameter`}`}. Never write a key into the code or a log.`,
+      `- Key: ${p.auth === 'none' ? 'none' : `read ${and(keysOf(p).map((k) => `${k.name} from the environment and send it ${k.sent}`))}`}. Never write a key into the code or a log.`,
       `- Give up after ${ms(p.timeoutMs)}`, `- Read ${Object.entries(p.mapping).map(([f, path]) => `${f} from \`${path}\``).join(', ')}`, '',
     ]),
     '## Checks', '',

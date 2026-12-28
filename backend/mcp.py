@@ -86,10 +86,9 @@ class Server:
         with transaction(True) as db:
             plan = make_plan(db, self.workspace, request, self.catalog)
             draft = plan["request"]
-            if not draft:
-                raise HTTPException(400, "Today’s allowance for one of these services is used up. Try again tomorrow.")
             ev = create_evaluation(db, self.workspace, Evaluation(**draft | dict(name=body.name or draft["name"])), self.catalog)
-        return dict(id=ev["id"], calls=plan["calls"], usd=plan["usd"], status="Saved. Nothing has been called.", approve=f"{self.app_url}/app/evaluations/{ev['id']}/setup")
+        missing = [p["name"] for p in plan["providers"] if p["needsKey"]]
+        return dict(id=ev["id"], calls=plan["calls"], usd=plan["usd"], status="Saved. Nothing has been called." + (f" Before it can run, the user has to add a key for {', '.join(missing)}." if missing else ""), approve=f"{self.app_url}/app/evaluations/{ev['id']}/setup")
 
     def list_tests(self, _):
         with transaction() as db:

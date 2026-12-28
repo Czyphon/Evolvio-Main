@@ -1,10 +1,11 @@
 'use client'
-import { Download, X } from 'lucide-react'
+import { Download, Workflow as Pipeline, X } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Outcome, type CaseRecord, type Evaluation, type Policy, type Run, type Spec } from '../backend/contract.ts'
+import { downloadReport, downloadRoutePipeline, type As } from '../downloads.ts'
 import { download, evidenceCsv, fileName, reportJson } from '../exports.ts'
-import { ATTEMPT_TEXT, day, ms, num, OUTCOME_TEXT, pct, plural, price, share, signed, usd } from '../format.ts'
+import { ATTEMPT_TEXT, day, goalText, ms, num, OUTCOME_TEXT, pct, plural, price, share, signed, usd, VERDICT_TEXT } from '../format.ts'
 import { Block, Failure, Loading, ProviderName, RateView } from '../ui/bits.tsx'
 import { RouteLine } from '../ui/RouteLine.tsx'
 import { routeText, slotsOf } from '../ui/slots.ts'
@@ -12,7 +13,6 @@ import { handoff } from '../handoff.ts'
 import { CopyButton } from './AgentsScreen.tsx'
 import { useAction, useLoad, useWorkspace, type Followed } from './hooks.ts'
 import { NextStep, NotYet } from './next.tsx'
-import { goalText } from './SetupStep.tsx'
 import { Attribution } from './Studio.tsx'
 
 export function EvidenceStep({ evaluation, run, reload }: Followed) {
@@ -34,8 +34,6 @@ export function EvidenceStep({ evaluation, run, reload }: Followed) {
   )
 }
 
-const VERDICT = { holds: 'The route holds up on unseen inputs', missed: 'The route missed on unseen inputs', inconclusive: 'The test is too small to be sure' }
-
 function Frozen({ id, status, evaluation, run, reload }: { id: string; status: string; evaluation: Evaluation; run: Run; reload: () => void }) {
   const { backend, changed } = useWorkspace(), { busy, error, act } = useAction('Validating the frozen route')
   const { data: policy, error: loadError, retry } = useLoad(`policy/${id}/${status}`, (b, signal) => b.getPolicy(id, signal))
@@ -52,7 +50,7 @@ function Frozen({ id, status, evaluation, run, reload }: { id: string; status: s
       </dl>
       <section className={v ? `verdict ${v.verdict}` : 'verdict'} aria-live="polite">
         <div className="page-head">
-          <h2 className="head">{v ? VERDICT[v.verdict] : `Version ${policy.version} is frozen`}</h2>
+          <h2 className="head">{v ? VERDICT_TEXT[v.verdict] : `Version ${policy.version} is frozen`}</h2>
           {!v && spec.holdout > 0 && <button type="button" className="button primary" disabled={busy} onClick={test}>{busy ? 'Testing' : `Test it on ${num(spec.holdout)} unseen inputs`}</button>}
         </div>
         {v ? v.reasons.map((r) => <p key={r}>{r}</p>)
@@ -84,6 +82,8 @@ function Frozen({ id, status, evaluation, run, reload }: { id: string; status: s
       <Block title="The policy">
         <p>The route as a file, for whoever builds it into your system. The brief adds the requests, the checks and what to do when one fails, in words a coding agent can follow.</p>
         <CopyButton text={handoff(evaluation, policy)} label="Copy a brief for your coding agent" />
+        <p>The pipeline schematic goes further. It has every step, request, check and test, and what is still open. Upload it to Codex, Cursor or Claude Code.</p>
+        <PipelineButtons evaluation={evaluation} run={run} policy={policy} />
         <details className="fold"><summary>Policy file</summary><pre tabIndex={0}>{JSON.stringify(policy.document, null, 2)}</pre></details>
         <Downloads evaluation={evaluation} run={run} policy={policy} />
       </Block>
@@ -118,6 +118,25 @@ function Unseen({ policy, spec }: { policy: Policy; spec: Spec }) {
   )
 }
 
+/** The route as something to build from. `plain` leaves out the name of the format. */
+export function PipelineButtons({ evaluation, run, policy, plain }: { evaluation: Evaluation; run: Run; policy: Policy; plain?: boolean }) {
+  const { busy, error, act } = useAction('Preparing the schematic'), get = (as: As) => () => act(() => downloadRoutePipeline(as, evaluation, run, policy))
+  return (
+    <>
+      <div className="button-row">
+        <button type="button" className="button" disabled={busy} onClick={get('pdf')}><Pipeline aria-hidden />Pipeline schematic (PDF)</button>
+        <button type="button" className="button" disabled={busy} onClick={get('json')}><Pipeline aria-hidden />Pipeline schematic ({plain ? 'for coding agents' : 'JSON'})</button>
+      </div>
+      {error && <Failure message={error} />}
+    </>
+  )
+}
+/** The whole report as one document, with the newest route in it. */
+export function ReportButton({ evaluation, run }: { evaluation: Evaluation; run: Run }) {
+  const { backend } = useWorkspace(), { busy, error, act } = useAction('Preparing the report'), newest = evaluation.policies[0]
+  return <button type="button" className="button plain" disabled={busy} title={error} onClick={() => act(async () => downloadReport(evaluation, run, newest ? await backend.getPolicy(newest.id) : null))}><Download aria-hidden />{error ? 'Try the report again' : 'Report (PDF)'}</button>
+}
+
 function Downloads({ evaluation, run, policy }: { evaluation: Evaluation; run: Run; policy: Policy | null }) {
   const { backend } = useWorkspace(), { busy, error, act } = useAction('Preparing the download')
   const { name } = evaluation.spec
@@ -125,6 +144,7 @@ function Downloads({ evaluation, run, policy }: { evaluation: Evaluation; run: R
   return (
     <>
       <div className="button-row">
+        <button type="button" className="button" disabled={busy} onClick={() => act(() => downloadReport(evaluation, run, policy))}><Download aria-hidden />Report (PDF)</button>
         {policy && <button type="button" className="button" onClick={() => json(`policy-v${policy.version}.json`, policy.document)}><Download aria-hidden />Policy (JSON)</button>}
         <button type="button" className="button" onClick={() => json('report.json', reportJson(evaluation, run, policy))}><Download aria-hidden />Report (JSON)</button>
         {run.benchmark && <button type="button" className="button" onClick={() => json('checks.json', { scope: 'Matched training inputs', run: run.id, specVersion: evaluation.spec.version, providers: evaluation.spec.providers.map(p => ({ id: p.id, version: p.mappingVersion })), checks: run.benchmark!.checks })}><Download aria-hidden />Checks (JSON)</button>}

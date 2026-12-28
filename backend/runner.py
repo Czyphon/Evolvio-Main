@@ -62,6 +62,25 @@ def summary(db, user, ev, run=None):
     db.put(user, "evaluations", ev["id"], ev)
 
 
+def show_keys(db, user, providers):
+    """Marks the ones that were saved without a key and have one now."""
+    for p in providers:
+        if p["credential"] == "missing" and (db.get(user, "keys", p["id"], True) or {}).get("ciphertext"):
+            p["credential"] = "set"
+
+
+def bind_keys(db, user, ev, providers):
+    """Ties an evaluation saved without a key to the one there is now. A key that is already bound never changes."""
+    waiting = [p for p in providers if p["credential"] == "missing"]
+    if not waiting:
+        return
+    show_keys(db, user, waiting)
+    missing = [p["name"] for p in waiting if p["credential"] == "missing"]
+    require(not missing, "Add a key for " + " and ".join(filter(None, [", ".join(missing[:-1]), *missing[-1:]])) + " to run this. The evaluation is saved.")
+    db.put(user, "bindings", ev["id"], db.get(user, "bindings", ev["id"]) | {p["id"]: db.get(user, "keys", p["id"])["version"] for p in waiting})
+    db.put(user, "evaluations", ev["id"], ev)
+
+
 def launch(db, user, ev, cap, call_cap):
     spec = ev["spec"]
     tiers.check_spec(db, user, spec)
@@ -72,8 +91,11 @@ def launch(db, user, ev, cap, call_cap):
     require(not db.sql("SELECT 1 FROM jobs WHERE tenant=?", user).fetchone(), "A run is already active.")
     require(db.sql("SELECT count(*) FROM jobs").fetchone()[0] < 20, "The queue is full. Try again later.")
     micros(cap)
+    bind_keys(db, user, ev, spec["providers"])
     for pid, version in db.get(user, "bindings", ev["id"]).items():
         resolve_key(db, user, pid, version)
+    spent = [p["name"] for p in spec["providers"] if used_today(db, p["id"], user) >= daily_limit(p["id"])]
+    require(not spent, f"Today’s allowance for {', '.join(spent)} is used up. Try again tomorrow.")
     total = spec["estimate"]["calls"]
     progress = dict(callsDone=0, callsTotal=total, spend=0,
                     providers=[dict(providerId=p["id"], done=0, total=spec["inputs"], usable=0)

@@ -1,23 +1,25 @@
 'use client'
-import { Download, Link2, Play, Plus, Redo2, Sparkles, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
+import { Link2, Play, Plus, Redo2, Sparkles, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
 import { useActivity } from '../ui/Progress.tsx'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { blankPart } from '../../dummy/engine/assemble.ts'
 import { changes, fallbackChain, freeId, fromBenchmark, improve, price, refuse, routes, trusted, wireId, withBenchmark, type Evidence } from '../../dummy/engine/workflow.ts'
 import type { Evaluation, Provider, Run } from '../backend/contract.ts'
+import { downloadPipeline, downloadWorkflow, type As } from '../downloads.ts'
 import { download, fileName } from '../exports.ts'
 import { day, num, pct } from '../format.ts'
 import { settle, type Point } from '../graph/arrange.ts'
 import { DRAG_TYPE, Graph, type Picked } from '../graph/Graph.tsx'
 import { Failure, Loading } from '../ui/bits.tsx'
+import { DownloadMenu } from '../ui/Menu.tsx'
 import type { Edit } from '../workspace/agent.ts'
 import { useAgent, useSubject } from '../workspace/AgentDock.tsx'
 import { Bar } from '../workspace/Bar.tsx'
 import { NewApi } from '../workspace/AddApi.tsx'
 import { ApiEvidence } from '../workspace/Evidence.tsx'
-import { messageOf, useAdditions, useLoad, useWorkspace, type Added } from '../workspace/hooks.ts'
+import { messageOf, useAction, useAdditions, useLoad, useWorkspace, type Added } from '../workspace/hooks.ts'
 import { library, listCatalog, newWorkflowId, type CatalogEntry, type Component, type Connection, type Kind, type Port, type Saved, type Workflow } from './contract.ts'
 import { BLANK, FORMATS, TEMPLATES } from './templates.ts'
 import { showPlans } from '../workspace/PlanPicker.tsx'
@@ -44,7 +46,7 @@ export function WorkflowScreen() {
   const open = (workflow: Workflow) => { if (locked(workflow)) { showPlans(); return } const entry = { id: newWorkflowId(), workflow, positions: {}, locked: prefersLocked(), updatedAt: new Date().toISOString() }; setMade(entry); router.push(`/app/workflows?open=${entry.id}`) }
   if (id) {
     const entry = made?.id === id ? made : data?.find((w) => w.id === id)
-    if (entry) return <Editor key={id} id={id} start={entry} onSave={(doc) => store.save({ id, ...doc })} before={<Link href="/app/workflows">Workflows</Link>} fresh={made?.id === id} />
+    if (entry) return <Editor key={id} id={id} start={entry} onSave={(doc) => store.save({ id, ...doc })} before={<Link href="/app/workflows">Workflows</Link>} stored fresh={made?.id === id} />
     return <><Bar title="Workflow" before={<Link href="/app/workflows">Workflows</Link>} />{error ? <div className="page"><Failure message={error} onRetry={retry} /></div> : data ? <div className="page"><div className="empty"><h2>This workflow isn’t here</h2><p>It may have been deleted, or made in another browser.</p><Link className="button" href="/app/workflows">All workflows</Link></div></div> : <Loading what="the workflow" />}</>
   }
   return (
@@ -93,7 +95,7 @@ export function EvaluationWorkflow({ evaluation: { id, spec }, run }: { evaluati
   const best = routes(evidence, goal.allowed, goal.maxCalls).sort((a, b) => short(a) - short(b) || a.monthlyUSD - b.monthlyUSD || b.usable - a.usable)[0]
   const seed = { ...fromBenchmark(evidence, best.primary, best.fallback), name: `${spec.name} route`.slice(0, 80) }, saved = data?.find((w) => w.id === key)
   const first = query.get('primary'), then = query.get('fallback') || null, asked = first && evidence.providers.some((p) => p.id === first) && (!then || evidence.recovery.some((r) => r.first === first && r.then === then)) ? fromBenchmark(evidence, first, then) : undefined
-  return <Editor key={key} id={key} inside start={saved ?? { workflow: seed, positions: {}, locked: prefersLocked() }} onSave={(doc) => store.save({ id: key, ...doc })} suggested={asked && { ...asked, name: (saved?.workflow ?? seed).name }} />
+  return <Editor key={key} id={key} inside start={saved ?? { workflow: seed, positions: {}, locked: prefersLocked() }} onSave={(doc) => store.save({ id: key, ...doc })} stored={!!saved} suggested={asked && { ...asked, name: (saved?.workflow ?? seed).name }} />
 }
 
 // ---------------------------------------------------------------- Editing one
@@ -113,7 +115,7 @@ function step(h: History, m: Move): History {
 const placed = (w: Workflow, positions: Positions) => { const { nodes, edges } = toGraph(w, price(w)); return settle(nodes, edges, positions) }
 type Idea = Pick<Edit, 'id' | 'title' | 'workflow' | 'changes'>
 
-function Editor({ id, start, onSave, before, inside = false, fresh = false, suggested }: { id: string; start: Start; onSave: (doc: Doc) => Promise<unknown>; before?: ReactNode; inside?: boolean; fresh?: boolean; suggested?: Workflow }) {
+function Editor({ id, start, onSave, stored, before, inside = false, fresh = false, suggested }: { id: string; start: Start; onSave: (doc: Doc) => Promise<unknown>; /** Whether it is in the list of saved ones yet. */ stored: boolean; before?: ReactNode; inside?: boolean; fresh?: boolean; suggested?: Workflow }) {
   const [history, move] = useReducer(step, start, ({ workflow, positions, locked = Object.keys(positions).length > 0 }): History => ({ past: [], now: { workflow, locked, positions: locked ? placed(workflow, positions) : {} }, future: [] }))
   const { workflow, positions, locked } = history.now, agent = useAgent(), { connection, changed, changes: stamp, info: { subscription } } = useWorkspace()
   const plan = subscription?.plans[subscription.tier], issue = planProblem(workflow, plan)
@@ -122,7 +124,7 @@ function Editor({ id, start, onSave, before, inside = false, fresh = false, sugg
   const chain = useMemo(() => fallbackChain(workflow), [workflow])
   useEffect(() => setBlocked(undefined), [subscription?.tier])
   const [adding, setAdding] = useState(!start.workflow.components.some((c) => c.type === 'source')), [picked, pick] = useState<Picked>(), [idea, setIdea] = useState<Idea | undefined>(() => { const list = suggested ? changes(start.workflow, suggested) : []; return suggested && list.length ? { id: 'agent', title: 'What the agent suggests', workflow: suggested, changes: list } : undefined })
-  const [saved, setSaved] = useState<'saved' | 'saving' | string>('saved')
+  const [saved, setSaved] = useState<'saved' | 'saving' | 'unsaved' | string>(stored ? 'saved' : 'unsaved')
   useActivity(saved === 'saving' && !issue ? 'Saving the workflow' : undefined)
   const quote = useMemo(() => price(workflow), [workflow]), ideas = useMemo(() => improve(workflow).slice(0, 3), [workflow]), first = useMemo(() => price(start.workflow), [start.workflow])
 
@@ -131,15 +133,29 @@ function Editor({ id, start, onSave, before, inside = false, fresh = false, sugg
   useEffect(() => { if (t.running) setTesting(true) }, [t.running])
 
   // Saved a moment after the last change. A new one is saved straight away, so its link works.
-  const save = useRef(onSave), opened = useRef(history.now)
+  const save = useRef(onSave), opened = useRef(history.now), waiting = useRef<Doc>(undefined), line = useRef<Promise<unknown>>(Promise.resolve())
   save.current = onSave
+  /** One after the other, so an older version never lands on top of a newer one. */
+  const keep = useCallback((doc: Doc | undefined) => {
+    if (!doc) return
+    waiting.current = undefined
+    setSaved('saving')
+    line.current = line.current.then(() => save.current(doc)).then(() => { if (!waiting.current) setSaved('saved'); changed() }, (e) => setSaved(messageOf(e)))
+  }, [changed])
   useEffect(() => {
     // Looking at one isn’t changing it.
     if (issue || (!fresh && history.now === opened.current)) return
     setSaved('saving')
-    const timer = setTimeout(() => save.current(history.now).then(() => { setSaved('saved'); changed() }, (e) => setSaved(messageOf(e))), 500)
+    waiting.current = history.now
+    const timer = setTimeout(() => keep(history.now), 500)
     return () => clearTimeout(timer)
-  }, [history.now, changed, fresh, issue])
+  }, [history.now, keep, fresh, issue])
+  // Leaving within that moment keeps the change too.
+  useEffect(() => {
+    const leave = () => keep(waiting.current)
+    addEventListener('pagehide', leave)
+    return () => { removeEventListener('pagehide', leave); leave() }
+  }, [keep])
 
   // Whatever has been benchmarked on this workflow's inputs flows into its sources as soon as it is known.
   const more = useAdditions(workflow.evidence?.runId), benchmark = more.data?.benchmark, { data: live } = useLoad(`providers/${stamp}`, (b, signal) => b.listProviders(signal))
@@ -200,12 +216,19 @@ function Editor({ id, start, onSave, before, inside = false, fresh = false, sugg
   const path = useMemo(() => { const one = item && trace?.items.find((i) => i.id === item); return one ? { wires: one.path, cards: shown.connections.filter((c) => one.path.includes(wireId(c))).flatMap((c) => [c.from, c.to]) } : undefined }, [item, trace, shown])
   const part = picked && 'node' in picked ? workflow.components.find((c) => c.id === picked.node) : undefined, wire = picked && 'edge' in picked ? workflow.connections.find((c) => wireId(c) === picked.edge) : undefined
   const exportFile = () => download(fileName(workflow.name, 'workflow.json'), `${JSON.stringify({ ...workflow, ...(places && { positions: places }), estimate: quote }, null, 2)}\n`, 'application/json')
+  const files = useAction('Preparing the download'), pipeline = (as: As) => () => files.act(() => downloadPipeline(as, workflow, id, live))
   const tools = (
     <>
-      <span className="hint" role="status">{issue ? 'View only' : saved === 'saved' ? 'Saved' : saved === 'saving' ? 'Saving' : saved}</span>
+      <span className="hint" role="status">{files.error ?? (issue ? 'View only' : { saved: 'Saved', saving: 'Saving', unsaved: 'Not saved' }[saved] ?? saved)}</span>
+      <button type="button" className="button small" disabled={!!issue || saved === 'saved' || saved === 'saving'} onClick={() => keep(history.now)}>Save</button>
       <button type="button" className="icon-button" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!history.past.length} onClick={() => { setIdea(undefined); move({ type: 'undo' }) }}><Undo2 aria-hidden /></button>
       <button type="button" className="icon-button" aria-label="Redo" title="Redo (Ctrl Shift Z)" disabled={!history.future.length} onClick={() => { setIdea(undefined); move({ type: 'redo' }) }}><Redo2 aria-hidden /></button>
-      <button type="button" className="icon-button" aria-label="Export as a file" title="Export as a file" onClick={exportFile}><Download aria-hidden /></button>
+      <DownloadMenu busy={files.busy} choices={[
+        { label: 'Workflow (PDF)', about: 'The drawing, the parts and the estimate', run: () => files.act(() => downloadWorkflow(workflow, quote, places)) },
+        { label: 'Pipeline schematic (PDF)', about: 'Everything Codex, Cursor or Claude Code needs to build it', run: pipeline('pdf') },
+        { label: 'Pipeline schematic (JSON)', about: 'The same, in a form programs read', run: pipeline('json') },
+        { label: 'Workflow (JSON)', about: 'The workflow as Evolvio stores it', run: exportFile },
+      ]} />
       <button type="button" className="button small" disabled={!!issue && !t.running} aria-pressed={testing} onClick={() => { pick(undefined); setItem(undefined); setTesting(!testing) }}><Play aria-hidden />Test</button>
     </>
   )
@@ -237,7 +260,7 @@ function Editor({ id, start, onSave, before, inside = false, fresh = false, sugg
         <aside className="inspector" aria-label="Details">
           {plan && <section className="plan-limit">
             <button type="button" onClick={showPlans}>{plan.name} · {serviceCount}/{plan.providers} services · {workflow.components.length}/{plan.components} components</button>
-            {(issue || blocked) && <p role="alert">{issue || blocked} {issue && 'Export this workflow, remove extra components or switch plans to save.'}</p>}
+            {(issue || blocked) && <p role="alert">{issue || blocked} {issue && 'Download this workflow, remove extra components or switch plans to save.'}</p>}
           </section>}
           {part ? <PartPanel key={part.id} part={part} workflow={workflow} quote={quote} onChange={change} onRemove={remove} onClose={() => pick(undefined)}
               provider={part.type === 'source' ? live?.find((p) => p.id === part.provider) : undefined} more={more}

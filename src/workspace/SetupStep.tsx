@@ -1,33 +1,28 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useState, type FormEvent } from 'react'
-import type { FieldRule, Goal, Spec } from '../backend/contract.ts'
-import { ms, num, OUTCOME_TEXT, pct, plural, price, usd } from '../format.ts'
+import type { FieldRule, Spec } from '../backend/contract.ts'
+import { and, goalText, ms, num, OUTCOME_TEXT, pct, plural, price, usd } from '../format.ts'
 import { Block, Failure, ProviderName } from '../ui/bits.tsx'
 import { useAction, useWorkspace, type Followed } from './hooks.ts'
 import { Observation, type Provider } from '../backend/contract.ts'
+import { MissingKeys } from './SourceGraph.tsx'
 import { Attribution, studioCall } from './Studio.tsx'
 
 export const compareText = (f: FieldRule) => (f.compare === 'any' ? 'Any value counts' : f.compare === 'exact' ? 'Same text, ignoring case and punctuation' : f.tolerance ? `Within ${pct(f.tolerance, 0)}` : 'Exactly the same number')
-export const goalText = (g: Goal) => [
-  g.objective === 'cost' ? `Spend the least with at least ${pct(g.minUsable)} usable` : `Get the most usable, and at least ${pct(g.minUsable)}`,
-  g.maxCostPer1k !== null && `up to ${usd(g.maxCostPer1k)} per 1,000 inputs`,
-  g.deadlineMs !== null && `95% of inputs answered within ${ms(g.deadlineMs)}`,
-  g.maxCalls === 1 && 'one call per input',
-].filter(Boolean).join(', ')
 
 export function SetupStep({ evaluation, run, reload }: Followed) {
   const { connection } = useWorkspace()
   const { spec } = evaluation
   const columns = Object.keys(spec.preview[0]?.input ?? {}), known = spec.fields.filter((f) => spec.preview.some((c) => c.truth?.[f.id] !== undefined))
-  const canRun = !run || run.status === 'stopped' || run.status === 'failed'
+  const canRun = !run || run.status === 'stopped' || run.status === 'failed', ready = spec.providers.filter((p) => p.credential !== 'missing')
   return (
     <>
       {canRun && <Authorize evaluation={evaluation} run={run} reload={reload} />}
-      {!run && connection.kind === 'studio' && <Block title="Test an input">
+      {!run && connection.kind === 'studio' && ready.length > 0 && <Block title="Test an input">
         <p>Optional. Try the first input on one provider before you approve the whole run. It is charged on its own and stays out of the results.</p>
         <p className="hint">{Object.entries(spec.preview[0].input).map(([k, v]) => `${k}: ${v}`).join(', ')}</p>
-        {spec.providers.map(p => <Preview key={p.id} id={evaluation.id} provider={p} />)}
+        {ready.map(p => <Preview key={p.id} id={evaluation.id} provider={p} />)}
         {spec.preview[0].input.word && <Attribution word={spec.preview[0].input.word} />}
       </Block>}
       <Block title="What counts as usable">
@@ -101,7 +96,7 @@ function InputCounts({ spec }: { spec: Spec }) {
 /** A full benchmark has its own authorization, separate from the single-call preview. */
 function Authorize({ evaluation: { id, spec }, run, reload }: Followed) {
   const { backend, changed, connection } = useWorkspace(), router = useRouter(), { busy, error, act } = useAction('Starting the benchmark')
-  const live = connection.kind === 'studio'
+  const live = connection.kind === 'studio', locked = spec.providers.filter((p) => p.credential === 'missing')
   const [cap, setCap] = useState(String(live ? spec.estimate.usd : Math.ceil(spec.estimate.usd)))
   const [calls, setCalls] = useState(String(spec.estimate.calls))
   const amount = Number(cap), valid = cap.trim() !== '' && Number.isFinite(amount) && (live ? amount >= 0 && Number.isInteger(+calls) && +calls > 0 && +calls <= spec.estimate.calls : amount > 0)
@@ -109,6 +104,13 @@ function Authorize({ evaluation: { id, spec }, run, reload }: Followed) {
     e.preventDefault()
     if (valid) act(async () => { await backend.startRun(id, amount, live ? +calls : undefined); changed(); reload(); router.push(`/app/evaluations/${id}/benchmark`) })
   }
+  if (locked.length) return (
+    <section className="verdict inconclusive">
+      <h2 className="head">{run ? 'It needs a key before it can run again' : 'Saved. It needs a key before it can run'}</h2>
+      <p>{num(spec.inputs)} inputs, {spec.providers.length} providers, {num(spec.estimate.calls)} calls. At most {usd(spec.estimate.usd)} if every call is charged once. You approve that next.</p>
+      <MissingKeys services={locked} onAdded={changed}>Enter the key you got from {and(locked.map((p) => p.name))}. Adding it calls nobody.</MissingKeys>
+    </section>
+  )
   return (
     <form className="verdict" onSubmit={start} noValidate>
       <div>

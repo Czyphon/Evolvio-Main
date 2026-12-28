@@ -59,6 +59,16 @@ export function refuse(w: Workflow, next: Connection): string | undefined {
 interface Flow { items: number; worst: number; pass: number; good: number; /** Which source answered, so a measured pair can be looked up. */ by?: string }
 const total = (flows: Flow[], key: 'items' | 'worst' | 'pass' | 'good') => flows.reduce((sum, f) => sum + f[key], 0)
 
+export function scenario(w: Workflow, multiplier: number, failed: string) {
+  const down = w.components.find(c => c.id === failed && c.type === 'source')
+  return price({ ...w, components: w.components.map(c => {
+    if (c.type === 'input') return { ...c, items: Math.min(10_000_000, c.items * multiplier) }
+    if (c.type === 'source' && down?.type === 'source' && (c.id === failed || (down.provider && c.provider === down.provider)))
+      return { ...c, passRate: 0, usableRate: 0, measured: false }
+    return c
+  }) })
+}
+
 /** Expected calls, cost and usable results. Nothing is called. */
 export function price(whole: Workflow): Quote {
   const w = { ...whole, components: whole.components.filter((c) => c.type !== 'note') }
@@ -69,9 +79,13 @@ export function price(whole: Workflow): Quote {
 
   let calls = 0, callLimit = 0, apiMicros = 0, workMicros = 0, demand = w.components.filter((c) => c.type === 'input' && on(c.id)).reduce((sum, c) => sum + (c.type === 'input' ? c.items : 0), 0)
   const outputs: Quote['outputs'] = []
+  // Walk in dependency order. Parallel branches share a stage, while a
+  // fallback adds a stage even when filters sit between it and the check.
+  const depth = new Map<string, number>()
   for (const c of order) {
     const used = on(c.id), given = into(c.id).filter((x) => on(x.from)).map((x) => flows.get(wireId(x))).filter((f): f is Flow => !!f), items = c.type === 'input' ? c.items : total(given, 'items'), worst = c.type === 'input' ? c.items : total(given, 'worst')
     const part = parts[c.id] = { on: used, items: used ? items : 0, calls: 0, micros: 0 }
+    if (used) depth.set(c.id, Math.max(0, ...into(c.id).map(x => depth.get(x.from) ?? 0)) + Number(c.type === 'source'))
     const send = (port: Port, flow: Flow, lost?: string) => {
       const next = outOf(c.id).filter((x) => x.port === port)
       for (const x of next) flows.set(wireId(x), flow)
@@ -87,7 +101,7 @@ export function price(whole: Workflow): Quote {
           const f = flows.get(wireId(x))
           if (!f) continue
           // A second source often misses the same inputs, so a measured pair always beats its overall score.
-          const pair = x.port === 'fail' ? pairFor(w, f.by, c) : undefined
+          const pair = x.port === 'fail' && depth.get(x.from) === 1 ? pairFor(w, f.by, c) : undefined
           const per = pair?.calls !== undefined && pair.of ? pair.calls / pair.of : c.perItem, each = pair?.spendMicros !== undefined && pair.of ? pair.spendMicros / pair.of : c.perItem * c.unitMicros
           const rate = pair?.of ? pair.usable / pair.of : c.passRate, right = pair?.of ? rate : c.usableRate ?? c.passRate
           part.calls += f.items * per
@@ -141,8 +155,10 @@ export function price(whole: Workflow): Quote {
   }
   for (const c of order) if (c.type === 'output' && on(c.id)) {
     const given = into(c.id).map((x) => flows.get(wireId(x))).filter((f): f is Flow => !!f)
-    if (total(given, 'items') > demand * 1.001) issues.push({ level: 'warn', at: c.id, text: `${c.name} is sent some items twice. Put a check after the first source, so the second is only called when it’s needed.` })
-    outputs.push({ id: c.id, usable: demand > 1e-9 ? Math.min(1, total(given, 'good') / demand) : 0 })
+    const comparing = w.equity && given.length > 1 && given.every(f => f.items === demand && f.by)
+    if (!comparing && total(given, 'items') > demand * 1.001) issues.push({ level: 'warn', at: c.id, text: `${c.name} is sent some items twice. Put a check after the first source, so the second is only called when it’s needed.` })
+    // Parallel equity sources return separate series. Correlated misses are unknown.
+    outputs.push({ id: c.id, usable: demand > 1e-9 ? Math.min(1, total(given, 'good') / (comparing ? demand * given.length : demand)) : 0 })
   }
   if (!w.components.some((c) => c.type === 'input')) issues.push({ level: 'stop', at: '', text: 'Add an input to say what goes through this workflow.' })
   if (!w.components.some((c) => c.type === 'output')) issues.push({ level: 'stop', at: '', text: 'Add an output to say what you need at the end.' })
@@ -150,6 +166,7 @@ export function price(whole: Workflow): Quote {
   workMicros = Math.round(workMicros)
   return {
     calls: Math.round(calls * 100) / 100, callLimit, apiMicros, workMicros, totalMicros: apiMicros + workMicros,
+    longestChain: Math.max(0, ...depth.values()),
     usable: outputs.length ? Math.min(...outputs.map((o) => o.usable)) : null, outputs, parts, issues,
     wires: Object.fromEntries(wires.map((c) => [wireId(c), Math.round((flows.get(wireId(c))?.items ?? 0) * 10) / 10])),
   }
@@ -169,8 +186,6 @@ export function shape(components: Component[], wires: Connection[]) {
 const show = (n: number) => `${n < 10 ? Math.round(n * 10) / 10 : Math.round(n).toLocaleString('en-US')} items`
 function pairFor(w: Workflow, first: string | undefined, then: Source): Recovery | undefined {
   const a = w.components.find((c) => c.id === first)
-  // Pair data does not describe items already rejected by two or more services.
-  if (w.connections.some(x => x.to === first && x.port === 'fail')) return undefined
   // An estimate on either side says nothing about how the two fail together.
   return a?.type === 'source' && trusted(a) && trusted(then) ? w.evidence?.recovery.find((r) => r.first === a.provider && r.then === then.provider) : undefined
 }
@@ -283,7 +298,6 @@ export function fromBenchmark(e: Evidence, first: string, then: string | null): 
     note: `Projected from ${e.sample.toLocaleString('en-US')} matched inputs. A second call uses what was measured on the inputs the first one failed.`,
   }
 }
-/** Puts what a benchmark measured into the sources it covers. One whose benchmark is ignored keeps its own numbers. */
 /** Extend a simple route in provider order. Keep prices, IDs and measured evidence. */
 export function fallbackChain(w: Workflow): Workflow | undefined {
   const inputs = w.components.filter(c => c.type === 'input'), outputs = w.components.filter(c => c.type === 'output')
@@ -315,6 +329,7 @@ export function fallbackChain(w: Workflow): Workflow | undefined {
   return result
 }
 
+/** Puts what a benchmark measured into the sources it covers. One whose benchmark is ignored keeps its own numbers. */
 export function withBenchmark(w: Workflow, runId: string, b: Pick<Benchmark, 'inputs' | 'provenance' | 'providers' | 'recovery'>): Workflow {
   const n = Math.max(1, b.inputs)
   return {

@@ -73,6 +73,35 @@ main > .loading { padding: 1.5rem; }
   .plan-options strong { font-size: 1.15rem; }
 }
 .agent-meter { padding: 0 1rem .35rem; color: var(--text-3); font-size: .75rem; }
+.loading { display: block; width: min(24rem, 100%); }
+.task-progress { display: grid; gap: .35rem; width: 100%; min-width: 0; }
+.task-label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; color: var(--text); font-size: .82rem; font-weight: 500; }
+.task-label > span:last-child, .task-detail { color: var(--text-2); font-size: .76rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.task-track { overflow: hidden; height: .36rem; border-radius: 1rem; background: var(--press); }
+.task-track > span { display: block; height: 100%; border-radius: inherit; background: var(--go); transition: width .28s ease; }
+.task-track[data-pending=true] > span { width: 38%; animation: task-travel 1.25s ease-in-out infinite alternate; }
+@keyframes task-travel { from { transform: translateX(0); } to { transform: translateX(164%); } }
+@media (prefers-reduced-motion: reduce) { .task-track[data-pending=true] > span { animation: none; opacity: .7; } }
+.task-banner { position: fixed; z-index: 50; bottom: 1rem; left: 50%; transform: translateX(-50%); width: min(25rem, 100% - 2rem); padding: .8rem 1rem; background: var(--float); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: 0 5px 20px var(--shade); pointer-events: none; }
+.stock-panel { display: grid; gap: .65rem; min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.stock-panel details { min-width: 0; padding-block: .35rem; border-top: 1px solid var(--line); }
+.stock-panel summary { cursor: pointer; font-variant-numeric: tabular-nums; }
+.stock-panel details[open] > summary { margin-bottom: .6rem; }
+.stock-panel .bar-series { grid-template-columns: minmax(0, 1fr); }
+.bar-series { display: grid; min-width: 0; gap: .5rem; }
+.bar-series svg { width: 100%; color: var(--go); }
+.bar-series summary { cursor: pointer; }
+.bar-times { display: flex; justify-content: space-between; color: var(--text-3); font-size: .75rem; }
+.bar-table { max-height: 14rem; overflow: auto; font-variant-numeric: tabular-nums; }
+.bar-table :is(td, th) { padding: .3rem; text-align: right; white-space: nowrap; overflow-wrap: normal; font-size: .75rem; }
+.bar-table thead th { position: sticky; top: 0; background: var(--float); }
+.tool-list.memory { overflow-wrap: anywhere; }
+.memory button { margin-top: .75rem; }
+.lookup-card { min-width: 0; overflow-wrap: anywhere; }
+.lookup-card dd { text-align: right; color: var(--text); }
+.lookup-card dt { text-transform: capitalize; }
+.lookup-card dl div:first-child dd { font-weight: 600; }
+.lookup-card [role=alert] { color: var(--text); }
 
 /* ---------------------------------------------------------------- Agent */
 
@@ -81,6 +110,17 @@ main > .loading { padding: 1.5rem; }
 .dock > header h2 { flex: 1; font-size: 0.875rem; }
 .chat { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .chat-log { flex: 1; display: flex; flex-direction: column; gap: 1.25rem; min-height: 0; padding: 1rem; overflow-y: auto; overscroll-behavior: contain; }
+.tool-list { margin: .25rem 1rem; color: var(--text-2); font-size: .8rem; }
+.tool-list[open] { overflow: auto; max-height: 36vh; padding-bottom: .65rem; }
+.tool-list summary, .api-match summary { cursor: pointer; color: var(--text); }
+.tool-list section, .tool-list p { margin-top: .6rem; }
+.tool-list section > div { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .2rem; }
+.tool-list code { padding: .12rem .3rem; font-size: .73rem; border-radius: var(--r); background: var(--press); }
+.turn .tool-list { margin: 0; }
+.act.api-match { display: block; overflow-wrap: anywhere; }
+.api-match summary small { display: block; color: var(--text-2); }
+.api-match[open] > * + * { margin-top: .4rem; }
+.api-match a { display: inline-block; text-decoration: underline; }
 .chat-start { display: grid; gap: 0.75rem; margin-top: auto; }
 .chat-start > p { color: var(--text-2); }
 .chat-start ul { display: grid; gap: 1px; }

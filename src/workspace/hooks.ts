@@ -1,5 +1,6 @@
 'use client'
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useActivity } from '../ui/Progress.tsx'
 import { BackendError, isActive, type Additions, type Backend, type Connection, type Evaluation, type Info, type Run } from '../backend/index.ts'
 
 export interface Workspace {
@@ -81,9 +82,10 @@ export function useEvaluation(id: string) {
 export type Followed = { evaluation: Evaluation; run: Run | null; reload: () => void }
 
 /** Runs one action at a time and keeps its error. */
-export function useAction() {
+export function useAction(label?: string) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  useActivity(busy ? label : undefined)
   const act = useCallback(async (work: () => Promise<void>) => {
     setBusy(true)
     setError(undefined)

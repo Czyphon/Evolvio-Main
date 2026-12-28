@@ -1,10 +1,18 @@
-"""Development SDK adapters for completed US sessions. One reservation per SDK lookup."""
+"""Development SDK adapters for US daily and intraday bars. One reservation per SDK lookup."""
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 import logging
 import os
 from pathlib import Path
 import time
+
+
+from . import market
+
+YAHOO_INTERVALS = market.INTERVALS[market.YAHOO]
+YAHOO_HISTORY = "Yahoo Finance via yfinance supports intraday and historical bars (" + ", ".join(YAHOO_INTERVALS) + "). " \
+    "Use one ticker or ^GSPC for a trial, or an equity pipeline for multiple symbols and date ranges. " \
+    "Availability varies by symbol and interval. Daily benchmarks use 1d bars only."
 
 
 @lru_cache(maxsize=1)
@@ -19,13 +27,16 @@ def yahoo_client():
     return yf
 
 
-def yahoo(symbol, session, timeout):
+def yahoo(symbol, session, timeout, interval="1d", end=None, series=False):
     yf = yahoo_client()
     from yfinance.exceptions import YFRateLimitError, YFTickerMissingError
     try:
         ticker = yf.Ticker(symbol)
-        frame = ticker.history(start=session.isoformat(), end=(session + timedelta(days=1)).isoformat(),
-                               interval="1d", actions=False, auto_adjust=False, back_adjust=False,
+        period = {"1wk": "1mo", "5d": "1mo", "1mo": "6mo", "3mo": "1y"}.get(interval, "5d")
+        window = (dict(start=session.isoformat(), end=((end or session) + timedelta(days=1)).isoformat())
+                  if session else dict(period=period))
+        frame = ticker.history(**window,
+                               interval=interval, actions=False, auto_adjust=False, back_adjust=False,
                                repair=False, prepost=False, timeout=timeout)
     except YFRateLimitError:
         return 429, None
@@ -33,11 +44,24 @@ def yahoo(symbol, session, timeout):
         return 200, None
     if frame.empty:
         return 200, None
-    rows = frame.loc[frame.index.date == session]
+    if series or interval != "1d":
+        if session:
+            rows = frame.loc[(frame.index.date >= session) & (frame.index.date <= (end or session))]
+        else:
+            rows = frame.loc[frame.index.date == frame.index[-1].date()]
+        if rows.empty:
+            return 200, None
+        bars = [dict(timestamp=stamp.isoformat(), **{key: row.get(key) for key in ("Open", "High", "Low", "Close", "Volume")})
+                for stamp, row in rows.iterrows()]
+        return 200, dict(bars[-1], sessionDate=bars[-1]["timestamp"][:10], bars=bars)
+    rows = frame.loc[frame.index.date == session] if session else frame.tail(1)
     if len(rows) != 1:
         return 200, None
     row = rows.iloc[0]
-    return 200, {key: row.get(key) for key in ("Open", "High", "Low", "Close", "Volume")}
+    bar = {key: row.get(key) for key in ("Open", "High", "Low", "Close", "Volume")}
+    if not session:
+        bar["sessionDate"] = rows.index[0].date().isoformat()
+    return 200, bar
 
 
 def daily_point(data, symbol, exchange, session):
@@ -84,11 +108,12 @@ def google(symbol, exchange, session, secret, timeout):
 
 def lookup(pid, inputs, secret, timeout):
     symbol, _, exchange = inputs["symbol"].partition(":")
-    session = date.fromisoformat(inputs["date"])
+    session = None if pid == "yahoo-finance" and inputs["date"] == "latest" else date.fromisoformat(inputs["date"])
     started = time.monotonic()
     try:
         if pid == "yahoo-finance":
-            result = yahoo(symbol, session, timeout)
+            result = yahoo(symbol, session, timeout, inputs.get("interval", "1d"),
+                           date.fromisoformat(inputs["end"]) if inputs.get("end") else None, "interval" in inputs)
         elif pid == "google-finance":
             result = google(symbol, exchange or "NASDAQ", session, secret, timeout)
         else:

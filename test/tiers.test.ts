@@ -5,6 +5,7 @@ import { runWorkflow } from '../dummy/engine/run.ts'
 import { fallbackChain, fromBenchmark, price } from '../dummy/engine/workflow.ts'
 import type { CaseRecord, Goal, Spec } from '../src/backend/contract.ts'
 import { Workflow } from '../src/workflow/contract.ts'
+import { TEMPLATES } from '../src/workflow/templates.ts'
 import { scenario } from '../src/workflow/Scenarios.tsx'
 
 const providers = Array.from({ length: 25 }, (_, i) => ({
@@ -18,7 +19,7 @@ it('the agent and the benchmark editor can route a failure through all 25 servic
   expect(draft.problems).toEqual([])
   const base = fromBenchmark({ runId: 'run', providers, inputs: 100, sample: 100, recovery: [], provenance: 'sample' }, ids[0], ids[1])
   const chain = Workflow.parse(fallbackChain(base))
-  expect(price(chain)).toMatchObject({ calls: 2500, usable: 1, totalMicros: 250000 })
+  expect(price(chain)).toMatchObject({ calls: 2500, usable: 1, totalMicros: 250000, longestChain: 25 })
   expect(fallbackChain(chain)).toBeUndefined()
   for (const w of [chain, Workflow.parse(draft.workflow)]) {
     const result = runWorkflow(w, [{ id: 'test', input: {} }], {}, Object.fromEntries(ids.map(id => [id, id === ids.at(-1) ? 1 : 0])))
@@ -27,6 +28,12 @@ it('the agent and the benchmark editor can route a failure through all 25 servic
     expect(w.connections).toHaveLength(74)
     expect(result.items[0].path).toHaveLength(50) // The 24 pass branches are never taken.
   }
+})
+
+it('counts only consecutive services when splitting traffic across two pairs', () => {
+  const split = TEMPLATES.find(t => t.id === 'split-prices')!.workflow
+  expect(price(split).longestChain).toBe(2)
+  expect(scenario(split, 2, 'yahoo')).toMatchObject({ longestChain: 2, calls: 3608 })
 })
 
 it('prices stress scenarios without mutating the measured route', () => {

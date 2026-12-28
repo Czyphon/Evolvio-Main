@@ -8,10 +8,11 @@ import { num, share } from '../format.ts'
 import type { GraphEdge, GraphNode } from '../graph/arrange.ts'
 import { Graph } from '../graph/Graph.tsx'
 import { handoff } from '../handoff.ts'
+import { Progress as Activity } from '../ui/Progress.tsx'
 import { Cells, Failure, LETTERS, Loading } from '../ui/bits.tsx'
 import { slotsOf } from '../ui/slots.ts'
-import { askAgent } from '../workspace/agent.ts'
-import { Composer } from '../workspace/AgentDock.tsx'
+import { appendStep, askAgent, type Step, type Reply } from '../workspace/agent.ts'
+import { Actions, Composer, ConversationMemory, Steps } from '../workspace/AgentDock.tsx'
 import { CopyButton } from '../workspace/AgentsScreen.tsx'
 import { messageOf, useAction, useEvaluation, useLoad, useWorkspace, type Followed } from '../workspace/hooks.ts'
 import type { Backend } from '../backend/contract.ts'
@@ -41,7 +42,7 @@ function Progress({ evaluation, run, reload, trouble }: Followed & { trouble?: s
   const { data: loaded, error, retry } = useLoad(`guide/${run?.id}/${run?.status}/${newest?.id}/${newest?.status}`, async (b, signal): Promise<{ found?: Optimization; policy?: Policy }> => !done ? {} : newest ? { policy: await b.getPolicy(newest.id, signal) } : { found: await b.optimize(run.id, { goal: spec.goal, save: false }, signal) })
   // What was loaded while the test was still running says nothing about its answer.
   const data = loaded?.found || loaded?.policy ? loaded : undefined
-  const check = useAction(), found = data?.found, policy = data?.policy, answer = policy ?? (found?.status === 'route_found' ? { segments: found.segments, measured: found.best.measured } : undefined)
+  const check = useAction('Checking the route on unseen inputs'), found = data?.found, policy = data?.policy, answer = policy ?? (found?.status === 'route_found' ? { segments: found.segments, measured: found.best.measured } : undefined)
   const complete = () => check.act(async () => { await finish(backend, run!, spec, policy?.id); changed(); reload() })
   const auto = done && mine.has(id) && spec.holdout > 0 && (found?.status === 'route_found' || policy?.status === 'untested')
   useEffect(() => { if (auto) complete() }, [auto, run?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -56,6 +57,7 @@ function Progress({ evaluation, run, reload, trouble }: Followed & { trouble?: s
       <header className="guide-head"><h1>{headline}</h1><Link className="button plain" href={`/app/evaluations/${id}`}>Technical view</Link></header>
       {(info.fake || run?.benchmark?.provenance === 'sample') && <p className="callout">This is an example. The services and numbers are made up.</p>}
       {trouble && <Failure message={trouble} onRetry={reload} />}
+      {done && !data && !error && <Activity label="Comparing candidate routes" />}
       {error && <Failure message={error} onRetry={retry} />}
       {answer && v?.verdict !== 'missed' && <Answer segments={answer.segments} spec={spec} stats={figures((v ?? answer).measured, spec)} />}
       <Rail label="Your plan">
@@ -119,11 +121,12 @@ function Scores({ run, spec }: { run: Run; spec: Spec }) {
 }
 
 function Testing({ run, spec, reload }: { run: Run; spec: Spec; reload: () => void }) {
-  const { backend, changed } = useWorkspace(), { busy, error, act } = useAction(), { callsDone, callsTotal } = run.progress
+  const { backend, changed } = useWorkspace(), { busy, error, act } = useAction('Cancelling the benchmark'), { callsDone, callsTotal } = run.progress
   const [started] = useState(() => ({ at: Date.now(), done: callsDone })), gone = (Date.now() - started.at) / 1000, pace = (callsDone - started.done) / Math.max(1, gone)
   return (
     <>
       <p role="status">{num(callsDone)} of {num(callsTotal)} requests.{pace > 0 && callsDone - started.done > 5 ? ` Done in ${wait((callsTotal - callsDone) / pace)}.` : ''} You can close this page and come back.</p>
+      {run.progress.activity && <p className="hint" role="status">{run.progress.activity}</p>}
       <div className="meter" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={callsTotal} aria-valuenow={callsDone}><b style={{ width: `${(callsDone / Math.max(1, callsTotal)) * 100}%` }} /></div>
       <p className="hint">{spec.providers.map((p) => { const x = run.progress.providers.find((y) => y.providerId === p.id); return `${p.name}: ${num(x?.usable ?? 0)} good answers so far` }).join('. ')}.</p>
       <div><button type="button" className="button" disabled={busy} onClick={() => act(async () => { await backend.cancelRun(run.id); changed(); reload() })}>{busy ? 'Stopping' : 'Stop'}</button></div>
@@ -133,7 +136,7 @@ function Testing({ run, spec, reload }: { run: Run; spec: Spec; reload: () => vo
 }
 
 function Approve({ evaluation: { id, spec }, run, reload }: Followed) {
-  const { backend, changed, connection } = useWorkspace(), { busy, error, act } = useAction(), { calls, usd } = spec.estimate
+  const { backend, changed, connection } = useWorkspace(), { busy, error, act } = useAction('Starting the benchmark'), { calls, usd } = spec.estimate
   return (
     <>
       {run && <p>{run.status === 'failed' ? run.error : 'The last test stopped before it finished, so there is no answer yet.'}</p>}
@@ -146,7 +149,7 @@ function Approve({ evaluation: { id, spec }, run, reload }: Followed) {
 
 /** Nothing met the bar, so the person decides whether a lower one will do. */
 function Lower({ found, run, spec, onDone }: { found: Optimization; run: Run; spec: Spec; onDone: () => void }) {
-  const { backend } = useWorkspace(), { busy, error, act } = useAction(), near = found.nearest.find((n) => n.change === 'usable'), level = near && Math.floor(near.value * 200) / 200
+  const { backend } = useWorkspace(), { busy, error, act } = useAction('Updating the quality target'), near = found.nearest.find((n) => n.change === 'usable'), level = near && Math.floor(near.value * 200) / 200
   return (
     <>
       <p>You asked for {hundred(spec.goal.minUsable)}. The best I found is {outOf(found.best.measured.usable)}, if you {advice(Object.values(found.best.routes)[0], nameIn(spec)).replace(/^./, (c) => c.toLowerCase())}.</p>
@@ -178,16 +181,21 @@ function HandOver({ evaluation, policy }: { evaluation: Evaluation; policy: Poli
 
 /** Follow-up questions about a finished test. */
 function Questions({ run }: { run: Run }) {
-  const { connection } = useWorkspace(), [asked, setAsked] = useState<{ q: string; a?: string; error?: string }[]>([])
+  const { connection } = useWorkspace(), [asked, setAsked] = useState<{ q: string; a?: Reply; error?: string; steps?: Step[] }[]>([])
   if (connection.kind !== 'studio') return null
   const ask = async (q: string) => {
-    const at = asked.length, put = (more: { a?: string; error?: string }) => setAsked((old) => old.map((x, i) => (i === at ? { ...x, ...more } : x)))
+    const at = asked.length, put = (more: { a?: Reply; error?: string }) => setAsked((old) => old.map((x, i) => (i === at ? { ...x, ...more } : x)))
     setAsked((old) => [...old, { q }])
-    try { put({ a: (await askAgent({ prompt: q, runId: run.id }, () => {})).answer }) } catch (e) { put({ error: messageOf(e) }) }
+    try {
+      const a = await askAgent({ prompt: q, runId: run.id }, step => setAsked(old => old.map((x, i) =>
+        i === at ? { ...x, steps: appendStep(x.steps ?? [], step) } : x)))
+      put({ a })
+    } catch (e) { put({ error: messageOf(e) }) }
   }
   return (
     <section className="guide-questions" aria-label="Questions">
-      {asked.map((x, i) => <div key={i} className="turn" aria-live="polite"><h3>{x.q}</h3>{x.a ? <p>{x.a}</p> : x.error ? <Failure message={x.error} /> : <p className="quiet">Looking at the results</p>}</div>)}
+      {asked.map((x, i) => <div key={i} className="turn" aria-live="polite"><h3>{x.q}</h3>{x.a ? <><p>{x.a.answer}</p><Actions reply={x.a} subject={{ key: run.id, evaluationId: run.evaluationId, about: run.id, ideas: [] }} /></> : x.error ? <Failure message={x.error} /> : <Steps steps={x.steps ?? []} busy />}</div>)}
+      <ConversationMemory thread={run.id} busy={!!asked.length && !asked.at(-1)!.a && !asked.at(-1)!.error} onReset={() => setAsked([])} />
       <Composer label="Ask about this" placeholder="Ask about this, like “which one was faster?”" busy={!!asked.length && !asked.at(-1)!.a && !asked.at(-1)!.error} onSend={ask} />
     </section>
   )

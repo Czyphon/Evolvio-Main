@@ -24,7 +24,7 @@ INSERT INTO api_catalog (
     'No API key. Unofficial Python client for authorized development use.',
     'https://ranaroussi.github.io/yfinance/',
     'https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html',
-    'Development adapter for unadjusted daily bars. Review Yahoo terms and obtain any required permissions. The practice example uses separate simulated data.'
+    'Unadjusted OHLCV via yfinance at 1m, 2m, 5m, 15m, 30m, 60m, 90m, 1h, 1d, 5d, 1wk, 1mo and 3mo. Use a pipeline for multiple symbols or dates. Matched benchmarks use daily bars. Review Yahoo terms and obtain required permissions.'
   ),
   (
     'google-finance', 'Google Finance via SerpApi', 'equity_daily_bars', 'free_key',
@@ -56,7 +56,7 @@ INSERT INTO api_catalog (
     'APCA-API-KEY-ID and APCA-API-SECRET-KEY headers',
     'https://docs.alpaca.markets/us/reference/stockbarsingle-1',
     'https://docs.alpaca.markets/us/docs/about-market-data-api',
-    'Basic includes US equity historical bars. For SIP on Basic, end the requested window at least 15 minutes ago. Record the feed and verify market data rights.'
+    'US equity bars from 1–59 minutes, 1–23 hours, daily, weekly and 1, 2, 3, 4, 6 or 12 months. Trials and pipelines use IEX. For SIP on Basic, end the requested window at least 15 minutes ago. Record the feed and verify market data rights.'
   ),
   (
     'ecb', 'European Central Bank', 'fx_daily_reference_rate', 'public',

@@ -10,6 +10,7 @@
     "dummy": "node dummy/server/main.ts",
     "build": "next build",
     "start": "python -m backend.serve_demo",
+    "start:local": "python -m backend.serve_demo --local",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "catalog": "node scripts/catalog.ts",

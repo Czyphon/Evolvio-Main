@@ -2,7 +2,8 @@
 import Link from 'next/link'
 import { useRef, useState, type FormEvent } from 'react'
 import { z } from 'zod'
-import { BackendError, FieldRule, Observation, Provider } from '../backend/contract.ts'
+import { Session, TrialResult } from './Intraday.tsx'
+import { BackendError, FieldRule, Provider } from '../backend/contract.ts'
 import { Link2, Plus, Trash2 } from 'lucide-react'
 import { NewApi } from './AddApi.tsx'
 import { ms, OUTCOME_TEXT, price } from '../format.ts'
@@ -49,7 +50,7 @@ export function Catalog() {
   const { data, error, retry } = useStudio()
   const catalog = useLoad('catalog', (_, signal) => listCatalog(signal))
   const [filter, setFilter] = useState(''), [access, setAccess] = useState<(typeof VIEWS)[number][0]>('live')
-  const [active, setActive] = useState(''), [saved, setSaved] = useState(''), [connecting, setConnecting] = useState(false), removing = useAction(), { info, changed } = useWorkspace()
+  const [active, setActive] = useState(''), [saved, setSaved] = useState(''), [connecting, setConnecting] = useState(false), removing = useAction('Removing the provider'), { info, changed } = useWorkspace()
   if (error || catalog.error) return <><Bar title="Providers" /><div className="page"><Failure message={error || catalog.error!} onRetry={() => { retry(); catalog.retry() }} /></div></>
   if (!data || !catalog.data) return <><Bar title="Providers" /><Loading what="the provider catalog" /></>
   const live = new Map(data.providers.map(p => [p.id, p])), all = catalog.data.providers
@@ -128,23 +129,34 @@ export function Attribution({ word }: { word: string }) {
 
 function Trial({ provider: p, workload }: { provider: Provider; workload: Workload }) {
   const [inputs, setInputs] = useState(workload.examples[0])
-  const [result, setResult] = useState<Observation>()
-  const { act, busy, error } = useAction()
+  const [result, setResult] = useState<z.infer<typeof TrialResult>>()
+  const [interval, setIntervalChoice] = useState('1d'), [latest, setLatest] = useState(false)
+  const intervals = p.intervals
+  const { act, busy, error } = useAction('Fetching a sample from the provider')
   return <form className="boxed stack" onSubmit={event => {
     event.preventDefault()
     setResult(undefined)
-    act(async () => setResult(await studioCall('providers/' + p.id + '/trial', Observation, {
-      inputs, mappingVersion: p.mappingVersion, spendCap: p.pricePerCall, callCap: 1,
+    act(async () => setResult(await studioCall('providers/' + p.id + '/trial', TrialResult, {
+      inputs: { ...inputs, ...(intervals && latest && { date: 'latest' }), ...(intervals && (interval !== '1d' || p.id === 'alpaca') && { interval }) }, mappingVersion: p.mappingVersion, spendCap: p.pricePerCall, callCap: 1,
     })))
   }}>
     <h3>Try one lookup</h3>
-    <p className="hint">It uses the saved settings and counts toward your allowance. {workload.warning}</p>
-    <div className="form-grid">{workload.lookups.map(k => <label className="form-field" key={k}>{k}
+    <p className="hint">It uses the saved settings and counts toward your allowance. {intervals ? 'Use the start date of the bar, or choose the latest available period.' : workload.warning} {p.id === 'alpaca' && 'Trials use IEX.'}</p>
+    {intervals && <div className="form-grid">
+      <label className="form-field">Bar interval<select disabled={busy} value={interval} onChange={e => { setIntervalChoice(e.target.value); setResult(undefined) }}>
+        <option value="1d">Daily</option>{intervals.filter(i => i !== '1d').map(i => <option key={i} value={i}>{i}</option>)}
+      </select></label>
+      <label className="pick"><input type="checkbox" disabled={busy} checked={latest} onChange={e => { setLatest(e.target.checked); setResult(undefined) }} />Latest session</label>
+    </div>}
+    <div className="form-grid">{workload.lookups.filter(k => !(intervals && latest && k === 'date')).map(k => <label className="form-field" key={k}>{k}
       <input type={k === 'date' ? 'date' : 'text'} required value={inputs[k]} disabled={busy}
         onChange={e => { setInputs({ ...inputs, [k]: e.target.value }); setResult(undefined) }} />
     </label>)}</div>
     <button className="button small primary" disabled={busy}>{busy ? 'Calling' : `Approve one lookup for ${price(p.pricePerCall)}`}</button>
     {result && <div role="status"><strong>{OUTCOME_TEXT[result.outcome]} in {ms(result.latencyMs)}</strong>
+      {result.warning && <p role="alert">{result.warning}</p>}
+      {result.sessionDate && <p>Trading date · {result.sessionDate}</p>}
+      {!!result.bars?.length && result.interval && <Session bars={result.bars} interval={result.interval} symbol={inputs.symbol} />}
       <dl className="props">{Object.entries(result.values).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v ?? 'Missing'}</dd></div>)}</dl>
       {inputs.word && <Attribution word={inputs.word} />}</div>}
     {error && <Failure message={error} />}
@@ -152,7 +164,7 @@ function Trial({ provider: p, workload }: { provider: Provider; workload: Worklo
 }
 
 function Settings({ provider: p, vault, onSaved }: { provider: Provider; vault: boolean; onSaved: () => void }) {
-  const { changed } = useWorkspace(), { act, busy, error } = useAction()
+  const { changed } = useWorkspace(), { act, busy, error } = useAction('Saving provider settings')
   const form = useRef<HTMLFormElement>(null)
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -189,7 +201,7 @@ function Settings({ provider: p, vault, onSaved }: { provider: Provider; vault: 
 }
 
 export function ClearWorkspace() {
-  const { act, error, busy } = useAction()
+  const { act, error, busy } = useAction('Clearing the workspace')
   return <div className="stack"><h2>Your data</h2><p className="quiet">The cookie lasts 30 days, and clearing it loses access for good. On a shared computer, delete your evaluations and keys here before you leave.</p>
     <div><button type="button" className="button" disabled={busy} onClick={() => {
       if (confirm('Permanently delete your stored runs, evaluations, settings and provider keys?')) act(async () => {

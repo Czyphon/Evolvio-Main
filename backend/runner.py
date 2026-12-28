@@ -89,6 +89,7 @@ def launch(db, user, ev, cap, call_cap):
 
 
 def finish(db, user, run, status, reason=None, error=None, result=None):
+    run["progress"].pop("activity", None)
     run.update(status=status, stopReason=reason, finishedAt=now(), error=error)
     db.put(user, "runs", run["id"], run)
     ev = db.get(user, "evaluations", run["evaluationId"])
@@ -177,6 +178,8 @@ def execute(user, rid, lease, stop):
                 finish(db, user, run, "stopped", "cancelled")
                 return
             if n == progress["callsTotal"]:
+                progress["activity"] = "Scoring responses and checking coverage"
+                db.put(user, "runs", rid, run)
                 break
             index, offset = divmod(n, len(providers))
             slot = (index + offset) % len(providers)
@@ -188,7 +191,13 @@ def execute(user, rid, lease, stop):
                 return
             key = resolve_key(db, user, pid, bindings.get(pid))
             delay = quota(db, pid, user)
-            if not delay:
+            if delay:
+                activity = f"Waiting for {p['name']}’s rate limit"
+                if progress.get("activity") != activity:
+                    progress["activity"] = activity
+                    db.put(user, "runs", rid, run)
+            else:
+                progress["activity"] = f"Calling {p['name']} · input {index + 1} of {len(cases)}"
                 progress["spend"] = amount / 1e6
                 run.update(status="running", reservation=dict(at=now(), provider=pid, index=index))
                 db.put(user, "runs", rid, run)

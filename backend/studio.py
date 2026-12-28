@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, Depends
 from pydantic import Field, SecretStr
 
-from . import adapters, additions, planner, runner, testing, tiers
+from . import adapters, additions, conversation, planner, runner, testing, tiers
 from .example import build
 from .graphs import Workflow
 from .spec import Evaluation, Goal, Model, freeze, micros
@@ -54,6 +54,7 @@ class Authorization(Model):
 
 class Trial(Authorization):
     inputs: dict[str, str]
+    receipt: conversation.Receipt | None = None
     mappingVersion: int = Field(ge=1)
 
 
@@ -260,7 +261,7 @@ def studio(catalog):
                     and micros(body.spendCap) == micros(p["pricePerCall"]), "Review the current price and approve one lookup.")
             require(p["credential"] != "missing", "Configure a key before testing this provider.")
             try:
-                inputs = adapters.normalize(p["workload"], body.inputs, (pid,))
+                inputs = adapters.normalize(p["workload"], body.inputs, (pid,), trial=True)
             except ValueError:
                 require(False, "Use a valid YYYY-MM-DD date.")
             version = db.get(user, "keys", pid)["version"] if p["auth"] != "none" else None
@@ -274,6 +275,8 @@ def studio(catalog):
         with transaction(True) as db:
             if db.get(user, "audit", attempt, True):
                 db.put(user, "audit", attempt, record | dict(outcome=observation["outcome"], cost=observation["cost"]))
+                if body.receipt and pid in ("yahoo-finance", "alpaca"):
+                    conversation.record_trial(db, user, body.receipt, inputs, observation)
         return observation
 
     @router.get("/projects/private/evaluations")

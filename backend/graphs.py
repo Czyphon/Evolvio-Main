@@ -149,7 +149,17 @@ class Evidence(Part):
     recovery: list[Recovery] = Field(max_length=600)
 
 
+class Equity(Part):
+    symbols: list[Annotated[str, Field(pattern=r"^(?:[A-Z][A-Z0-9]{0,9}|\^GSPC)$")]] = Field(min_length=1, max_length=100)
+    start: str = Field(pattern=r"^(latest|\d{4}-\d{2}-\d{2})$")
+    end: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    interval: str = Field(min_length=1, max_length=15)
+    derive: list[Annotated[str, Field(max_length=15)]] = Field(default_factory=list, max_length=6)
+    reconcileDaily: bool = False
+
+
 class Workflow(Part):
+    equity: Equity | None = None
     schemaVersion: Literal[2]
     name: Name
     per: str = Field(min_length=1, max_length=20)
@@ -159,7 +169,10 @@ class Workflow(Part):
     note: str = Field(max_length=400)
 
     def plain(self):
-        return self.model_dump(by_alias=True, exclude_unset=True)
+        data = self.model_dump(by_alias=True, exclude_unset=True)
+        if self.equity:
+            data["equity"] = self.equity.model_dump()
+        return data
 
 
 def improve(workflow: Workflow, goal=""):

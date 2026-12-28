@@ -52,7 +52,14 @@ export type Connection = z.infer<typeof Connection>
 export const Recovery = z.object({ first: z.string(), then: z.string(), usable: z.int().min(0), of: z.int().min(0), calls: z.number().min(0).optional(), spendMicros: z.number().min(0).optional() })
 export type Recovery = z.infer<typeof Recovery>
 
+const Equity = z.object({
+  symbols: z.array(z.string().regex(/^(?:[A-Z][A-Z0-9]{0,9}|\^GSPC)$/)).min(1).max(100),
+  start: z.string(), end: z.string().nullish(), interval: z.string(), derive: z.array(z.string()).max(6), reconcileDaily: z.boolean(),
+})
+export type Equity = z.infer<typeof Equity>
+
 export const Workflow = z.object({
+  equity: Equity.optional(),
   schemaVersion: z.literal(2), name,
   /** What one pass covers, such as "run" or "month". */
   per: z.string().min(1).max(20),
@@ -65,6 +72,8 @@ export type Workflow = z.infer<typeof Workflow>
 export interface Issue { level: 'stop' | 'warn'; at: string; text: string }
 export interface Quote {
   calls: number
+  /** Most services along one connected input-to-output path. */
+  longestChain: number
   /** The most it could take if every check failed. */
   callLimit: number
   apiMicros: number; workMicros: number; totalMicros: number
@@ -130,14 +139,25 @@ export const Trace = z.object({
   missing: z.array(z.object({ source: z.string(), item: z.string() })),
 })
 export type Trace = z.infer<typeof Trace>
+const Prices = z.record(z.string(), z.number())
+const Bars = z.array(z.object({ timestamp: z.string(), values: z.record(z.string(), z.number().nullable()) }))
+const Series = z.object({
+  symbol: z.string(), provider: z.string(), interval: z.string(), outcome: z.string(), latencyMs: z.number(),
+  bars: Bars, derived: z.record(z.string(), Bars), warnings: z.array(z.string()), dailyOutcome: z.string().optional(),
+  comparisons: z.array(z.object({ date: z.string(), native: Prices, delta: Prices })),
+})
+export type Series = z.infer<typeof Series>
 export const WorkflowTest = z.object({
+  series: z.array(Series).optional(), skipped: z.array(z.string()).optional(),
+  activity: z.string().nullish(),
   id: z.string(), status: z.enum(['queued', 'running', 'done', 'stopped', 'failed']), error: z.string().nullable(), startedAt: z.string(),
   calls: z.int(), callCap: z.int(), spend: z.number(), spendCap: z.number(), /** Sources that only pretended to answer. */ pretended: z.array(z.string()), trace: Trace,
   /** What was tested, which may have been changed since. */
   workflow: Workflow,
 })
 export type WorkflowTest = z.infer<typeof WorkflowTest>
-export interface TestRequest { workflow: Workflow; count: number; /** Rows of your own, in the order the kind of data asks for. */ inputs?: string[][]; spendCap: number; callCap: number }
+export interface Receipt { thread: string; id: string }
+export interface TestRequest { receipt?: Receipt; workflow: Workflow; count: number; /** Rows of your own, in the order the kind of data asks for. */ inputs?: string[][]; spendCap: number; callCap: number }
 
 /** Real calls, under limits a person approved. Only the built-in service can make them. */
 export const tests = {

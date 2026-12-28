@@ -1,5 +1,6 @@
 'use client'
 import Link from 'next/link'
+import { useActivity } from '../ui/Progress.tsx'
 import { requestPreview, studioCall, useStudio, type Workload, type LiveStudy } from './Studio.tsx'
 import { Check, FileUp, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
@@ -10,6 +11,7 @@ import { STANDARD_FIELDS } from '../fields.ts'
 import { num, pct, plural, price, usd } from '../format.ts'
 import { FileError, guessColumns, lookupsIn, MAX_BYTES, readTable, toCases, type Columns, type Table } from '../inputs.ts'
 import { Bullet, Failure, Loading, ProviderName } from '../ui/bits.tsx'
+import { useSubject } from './AgentDock.tsx'
 import { Plan } from './agent.ts'
 import { Bar } from './Bar.tsx'
 import { useAction, useLoad, useProject, useWorkspace } from './hooks.ts'
@@ -33,12 +35,12 @@ function StudioEvaluation() {
 }
 
 function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveStudy; workload?: Workload; onGroup?: (value: string) => void; onKeySaved?: () => void; params?: URLSearchParams }) {
-  const standard = workload?.fields ?? STANDARD_FIELDS, sampling = useAction()
+  const standard = workload?.fields ?? STANDARD_FIELDS, sampling = useAction('Preparing sample inputs')
   const compatible = data?.providers.filter(p => p.workload === workload?.id && p.credential !== 'missing') ?? []
   const requested = params?.get('providers')?.split(',') ?? []
   const demo = workload && { name: 'Example inputs', table: { columns: workload.lookups, rows: workload.examples } }
   const initial = Number(params?.get('target'))
-  const { backend, changes, changed, info } = useWorkspace(), project = useProject(), router = useRouter(), { busy, error, act } = useAction()
+  const { backend, changes, changed, info } = useWorkspace(), project = useProject(), router = useRouter(), { busy, error, act } = useAction('Saving the evaluation')
   const { data: providers, error: loadError, retry } = useLoad(`providers/${changes}`, (b, signal) => b.listProviders(signal))
   const [name, setName] = useState(workload?.name ?? ''), [useCase, setUseCase] = useState(''), [monthly, setMonthly] = useState(params?.get('monthly') || '10000')
   const [chosen, setChosen] = useState<string[]>(compatible.filter(p => !requested.length || requested.includes(p.id)).slice(0, requested.length ? info.limits.providers : Math.min(3, info.limits.providers)).map(p => p.id))
@@ -74,6 +76,19 @@ function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveS
   const segments = useMemo(() => { const m = new Map<string, number>(); for (const c of parsed?.cases ?? []) m.set(c.segment, (m.get(c.segment) ?? 0) + 1); return [...m].sort() }, [parsed])
   const total = parsed?.cases.length ?? 0, most = picked.reduce((sum, p) => sum + p.pricePerCall, 0) * total
   const smallest = Math.min(...segments.map(([, n]) => Math.round(n * (1 - aside))))
+
+  useSubject(workload ? {
+    key: 'benchmark-' + workload.id, about: workload.name,
+    ideas: ['Which providers are ready?', 'Select two ready providers', 'Estimate the cost of this benchmark'],
+    sourceGraph: { workload: workload.id, providers: chosen, inputs: total },
+    onApply: ({ selection }) => {
+      if (!selection || selection.workload !== workload.id || selection.providers.length > info.limits.providers ||
+        selection.providers.some(id => !compatible.some(p => p.id === id))) return false
+      setChosen(selection.providers)
+      setAllowed(false)
+      return true
+    },
+  } : undefined)
 
   const optional = (text: string) => text.trim() === '' || Number(text) > 0
   const problems: string[][] = [
@@ -244,6 +259,7 @@ function ProviderPicker({ providers, error, retry, picked, max, onChange, onAdde
 
 function FileChoice({ name, rows, onTable, workload, onSample, sampling }: { workload?: Workload; onSample?: () => void; sampling?: boolean; name?: string; rows: number; onTable: (name: string, table: Table) => void }) {
   const input = useRef<HTMLInputElement>(null), [over, setOver] = useState(false), [error, setError] = useState<string>(), [busy, setBusy] = useState(false)
+  useActivity(busy ? 'Reading and checking input rows' : undefined)
   const read = async (label: string, from: () => Promise<string>) => {
     setBusy(true)
     setError(undefined)

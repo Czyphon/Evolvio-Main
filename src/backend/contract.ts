@@ -56,6 +56,7 @@ export const Provider = z.object({
   /** Empty when nobody has said which version it is. */
   apiVersion: z.string(),
   mappingVersion: count,
+  intervals: z.array(z.string()).optional(),
   workload: z.string().optional(),
   /** Added by a person, so they can take it away again. */
   own: z.boolean().optional(),
@@ -170,6 +171,7 @@ export const Spec = z.object({
 export type Spec = z.infer<typeof Spec>
 
 export const RunProgress = z.object({
+  activity: z.string().optional(),
   callsDone: count,
   callsTotal: count,
   spend: usd,

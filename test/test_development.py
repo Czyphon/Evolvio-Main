@@ -164,6 +164,141 @@ class LocalDevelopment(unittest.TestCase):
     def trial(self):
         return dict(inputs=dict(symbol="AAPL", date="2024-01-02"), callCap=1, spendCap=0, mappingVersion=1)
 
+    def test_index_action_waits_for_approval_and_fetches_one_yahoo_bar(self):
+        import pandas as pd
+        candles = pd.DataFrame([dict(Open=11, High=13, Low=10, Close=12, Volume=300),
+                                dict(Open=13, High=14, Low=11, Close=14, Volume=310)],
+                               index=pd.to_datetime(["2024-01-02", "2024-01-03"]))
+        with patch("backend.finance.yahoo_client") as yf, patch("backend.agent.httpx.post") as groq:
+            yf.return_value.Ticker.return_value.history.return_value = candles
+            prompt = dict(prompt="Fetch the S&P 500 price with yfinance", progress=True)
+            events = [json.loads(line) for line in self.client.post("/assistant/stream", json=prompt).text.splitlines()]
+            self.assertEqual(events[0]["type"], "progress")
+            action = events[-1]["reply"]["lookup"]
+            self.assertEqual(action["inputs"], {"symbol": "^GSPC", "date": "latest"})
+            self.assertEqual(action["provider"], "yahoo-finance")
+            yf.assert_not_called()
+            groq.assert_not_called()
+            body = {k: action[k] for k in ("inputs", "spendCap", "mappingVersion", "receipt")}
+            path = "/providers/yahoo-finance/trial"
+            self.assertEqual(self.client.post(path, json=body | dict(callCap=2)).status_code, 400)
+            yf.assert_not_called()
+            obs = self.client.post(path, json=body | dict(callCap=1)).json()
+            self.assertEqual((obs["sessionDate"], obs["values"]["close"]), ("2024-01-03", 14))
+            memory = self.client.post("/assistant/history", json=dict(thread="workspace")).json()["turns"]
+            self.assertEqual(memory[-1]["lookup"]["result"], dict(sessionDate="2024-01-03", latestClose=14, outcome="usable"))
+            self.assertNotIn("receipt", str(memory))
+            yf.return_value.Ticker.assert_called_once_with("^GSPC")
+            self.assertEqual(yf.return_value.Ticker.return_value.history.call_args.kwargs["period"], "5d")
+        with self.assertRaises(ValueError):
+            adapters.normalize("equity_daily_bars", action["inputs"], ["yahoo-finance"])
+
+    def test_no_model_followup_preserves_interval_and_never_substitutes_a_daily_test(self):
+        def ask(text):
+            return self.client.post("/assistant", json=dict(prompt=text)).json()
+        with patch("backend.app.claim_groq_call", return_value=False), patch("backend.adapters.fetch") as fetch:
+            first = ask("Fetch the S&P 500 intraday in 5-minute bars with yfinance")
+            self.assertEqual(first["lookup"]["inputs"]["interval"], "5m")
+            followup = ask("Make that fifteen minutes instead, same everything else")
+            self.assertEqual(followup["lookup"]["inputs"], dict(symbol="^GSPC", date="latest", interval="15m"))
+            self.assertNotIn("plan", ask("Tell me more about that"))
+            self.assertNotIn("lookup", ask("Does yfinance support intraday data?"))
+            self.assertNotIn("lookup", ask("Get 10 minute bars for the S&P 500"))
+            fetch.assert_not_called()
+
+    def test_intraday_yahoo_session_and_daily_benchmark_boundary(self):
+        import pandas as pd
+        from fastapi import HTTPException
+        candles = pd.DataFrame([dict(Open=100, High=104, Low=99, Close=c, Volume=300) for c in (99, 101, 102)],
+                               index=pd.to_datetime(["2024-01-02 15:55", "2024-01-03 09:30", "2024-01-03 09:35"]).tz_localize("America/New_York"))
+        body = self.trial() | dict(inputs=dict(symbol="^GSPC", date="latest", interval="5m"))
+        with patch("backend.finance.yahoo_client") as yf:
+            yf.return_value.Ticker.return_value.history.return_value = candles
+            path = "/providers/yahoo-finance/trial"
+            for invalid in ["10m", "2d", "0m"]:
+                result = self.client.post(path, json=body | dict(inputs=body["inputs"] | dict(interval=invalid)))
+                self.assertEqual(result.status_code, 400)
+            yf.assert_not_called()
+            obs = self.client.post(path, json=body).json()
+            self.assertEqual(yf.return_value.Ticker.return_value.history.call_args.kwargs["interval"], "5m")
+            self.assertEqual(obs["sessionDate"], "2024-01-03")
+            self.assertEqual([b["values"]["close"] for b in obs["bars"]], [101, 102])
+            self.assertEqual(obs["bars"][0]["timestamp"], "2024-01-03T09:30:00-05:00")
+        with self.assertRaises(HTTPException):
+            adapters.normalize("equity_daily_bars", body["inputs"], ["yahoo-finance"])
+        with self.assertRaises(HTTPException):
+            adapters.normalize("equity_daily_bars", body["inputs"], ["google-finance"], trial=True)
+
+    def test_first_turn_cannot_claim_catalog_absence_without_evidence(self):
+        def call(name, **args):
+            return httpx.Response(200, request=httpx.Request("POST", "https://example.org"),
+                                  json={"choices": [{"message": {"tool_calls": [{"function": dict(name=name, arguments=json.dumps(args))}]}}]})
+        replies = [call("answer", message="No news APIs are available."),
+                   call("search_catalog", query="news", access="no_key"),
+                   call("summarize_catalog", message="Hacker News provides technology stories without a key.")]
+        with patch("backend.app.GROQ_KEY", "test"), patch("backend.app.claim_groq_call", return_value=True), \
+                patch("backend.agent.httpx.post", side_effect=replies) as groq:
+            result = self.client.post("/assistant", json=dict(prompt="Find news APIs without a key")).json()
+        self.assertEqual(groq.call_count, 3)
+        self.assertEqual(result["source"], "Groq")
+        self.assertIn("Hacker News", result["answer"])
+        self.assertIn("hacker-news", [r["id"] for r in result["matches"]])
+
+    def test_conversation_remembers_both_sides_and_prior_action_beyond_two_turns(self):
+        def call(name, **args):
+            return httpx.Response(200, request=httpx.Request("POST", "https://example.org"),
+                                  json={"choices": [{"message": {"tool_calls": [{"function": dict(name=name, arguments=json.dumps(args))}]}}]})
+        thread = dict(thread="workspace")
+        def ask(text):
+            return self.client.post("/assistant", json=thread | dict(prompt=text)).json()
+        replies = [call("describe_api", id="yahoo-finance"),
+                   call("summarize_catalog", message="Yes, yfinance supports 5m intraday bars for recent sessions."),
+                   call("inspect_sources", workload="equity_daily_bars"),
+                   call("prepare_lookup", provider="yahoo-finance", values=["^GSPC", "latest"], interval="5m"),
+                   call("answer", message="The prepared lookup still requires approval."),
+                   call("answer", message="That index uses the Yahoo Finance adapter."),
+                   call("describe_api", id="yahoo-finance"),
+                   call("prepare_lookup", provider="yahoo-finance", values=["^GSPC", "latest"], interval="15m")]
+        with patch("backend.app.GROQ_KEY", "test"), patch("backend.app.claim_groq_call", return_value=True), \
+                patch("backend.agent.httpx.post", side_effect=replies) as groq, patch("backend.adapters.fetch") as fetch:
+            first = ask("Does the Yahoo Finance API support intraday bars? token=do-not-share")
+            self.assertEqual(first["source"], "Groq")
+            self.assertIn("5m", first["answer"])
+            self.assertEqual(ask("Get the S&P 500 using that resolution")["lookup"]["inputs"]["interval"], "5m")
+            ask("Is it running?")
+            ask("Which adapter did we use?")
+            last = ask("Make it fifteen minutes instead")
+            self.assertEqual(last["lookup"]["inputs"], dict(symbol="^GSPC", date="latest", interval="15m"))
+            sent = groq.call_args.kwargs["json"]["messages"]
+            self.assertEqual([m["role"] for m in sent[:9]], ["system"] + ["user", "assistant"] * 4)
+            self.assertIn("supports 5m intraday bars", sent[2]["content"])
+            self.assertIn("^GSPC", sent[4]["content"])
+            self.assertNotIn("do-not-share", str(groq.call_args_list))
+            fetch.assert_not_called()
+        history = self.client.post("/assistant/history", json=thread).json()
+        self.assertEqual(len(history["turns"]), 5)
+        self.assertNotIn("do-not-share", str(history))
+        self.assertEqual(self.client.post("/assistant/history", json=dict(thread="guide")).json()["turns"], [])
+        with TestClient(app, base_url="https://testserver") as other:
+            other.get("/info")
+            self.assertEqual(other.post("/assistant/history", json=thread).json()["turns"], [])
+        self.client.post("/assistant/reset", json=thread)
+        self.assertEqual(self.client.post("/assistant/history", json=thread).json()["turns"], [])
+
+    def test_groq_can_prepare_a_non_finance_lookup(self):
+        def call(name, **args):
+            return httpx.Response(200, request=httpx.Request("POST", "https://example.org"),
+                                  json={"choices": [{"message": {"tool_calls": [{"function": {"name": name, "arguments": json.dumps(args)}}]}}]})
+        replies = [call("inspect_sources", workload="english_definitions"),
+                   call("prepare_lookup", provider="dictionary-dev", values=["planet"])]
+        with patch("backend.app.GROQ_KEY", "test"), patch("backend.app.claim_groq_call", return_value=True), \
+             patch("backend.agent.httpx.post", side_effect=replies), patch("backend.adapters.fetch") as fetch:
+            response = self.client.post("/assistant/stream", json=dict(prompt="Define planet using dictionary-dev", progress=True))
+            events = [json.loads(line) for line in response.text.splitlines()]
+            self.assertTrue(any(e.get("title") == "Waiting for Groq" for e in events))
+            self.assertEqual(events[-1]["reply"]["lookup"]["inputs"], {"word": "planet"})
+            fetch.assert_not_called()
+
     def test_trial_requires_cap_and_exact_date(self):
         import pandas as pd
         frame = pd.DataFrame([dict(Open=11,High=13,Low=10,Close=12,Volume=300)], index=pd.to_datetime(["2024-01-02"]))

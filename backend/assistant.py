@@ -1,22 +1,38 @@
 """Plan tests, read results and rewire workflows. Nothing here can call a provider or spend money."""
 from functools import lru_cache
 import re
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import HTTPException
 from pydantic import Field
 
-from . import adapters, graphs, planner, runner, tiers
-from .agent import Arguments, Final, InvalidSelection, Result, Tool, honest, run_agent
+from . import adapters, conversation, discovery, equity_tool, finance, market, graph_tools, graphs, lookups, planner, runner, tiers
+from .agent import Arguments, Final, InvalidSelection, Result, Tool, honest, redact, run_agent, usd
+from .agent_prompt import GROUPS as TOOL_GROUPS
 from .spec import Model
 from .store import transaction, require
+
+
+class SourceGraph(Model):
+    workload: str = Field(min_length=1, max_length=80)
+    providers: list[Annotated[str, Field(max_length=100)]] = Field(max_length=25)
+    inputs: int = Field(default=0, ge=0, le=10**7)
+
+
+class Selection(Final):
+    providers: list[str] = Field(max_length=25, description="Complete final selection of ready provider IDs for the current benchmark.")
 
 
 class Question(Model):
     prompt: str = Field(min_length=1, max_length=500)
     context: str = Field(default="", max_length=500)
+    thread: str | None = Field(default=None, min_length=1, max_length=120, pattern=r"^[a-zA-Z0-9_-]+$")
     runId: str | None = None
     workflow: graphs.Workflow | None = None
+    progress: bool = False
+    selected: str | None = Field(default=None, max_length=220)
+    sourceGraph: SourceGraph | None = None
+    recentApis: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=12)
 
 
 class Inspect(Arguments):
@@ -65,20 +81,26 @@ def listed(names):
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1] if names else ""
 
 
-def usd(amount):
-    """Cents, and only as much more as a small amount needs."""
-    text = f"{amount:,.2f}"
-    return "$" + (text if amount >= 0.1 or abs(float(text) - amount) < 1e-9 else f"{amount:,.{4 if amount >= 0.0001 else 6}f}".rstrip("0"))
-
 
 def reply(steps, source, suffix="", asked=""):
     visible = [(name, title, result) for name, title, result in steps if result.text]
+    if not visible:
+        visible = steps[-1:]
     name, _, result = visible[-1]
     said = " ".join(steps[-1][2].message.split())
     # The model's own words are used only when every number in them is one it was given.
-    written = bool(source == "Groq" and len(said) > 20 and honest(said, [asked, *(r.text for _, _, r in steps), *(r.data for _, _, r in steps)]))
-    return dict(source=source, tool=name, answer=said if written else result.text + suffix, written=written,
-                steps=[dict(tool=k, title=t, detail=r.text) for k, t, r in visible], **(result.action or {}))
+    promises = re.search(r"\b(?:I|we)(?:['’]ll| will| am going to| are going to)\b|\b(?:fetching|working on it|please wait|stand by)\b", said, re.I)
+    sensitive = re.search(r"\b(?:paste|share|provide|send|give me|enter)\b.{0,60}\b(?:keys?|secrets?|tokens?|passwords?|credentials?)\b", said, re.I)
+    written = bool(source == "Groq" and not promises and not sensitive and name not in ("edit_graph", "select_sources", "prepare_lookup", "prepare_equity_pipeline") and len(said) > 4 and honest(said, [asked, finance.YAHOO_HISTORY, *(r.text for _, _, r in steps), *(r.data for _, _, r in steps)]))
+    action = dict(result.action or {})
+    for _, _, step in reversed(visible):
+        if step.action and step.action.get("links"):
+            action.setdefault("links", step.action["links"])
+        if step.action and step.action.get("matches"):
+            action.setdefault("matches", step.action["matches"])
+            break
+    return dict(source=source, tool=name, answer=said if written else (result.text or "I couldn’t verify that answer. Ask about a specific API or workflow.") + suffix, written=written,
+                steps=[dict(tool=k, title=t, detail=r.text) for k, t, r in visible], **action)
 
 
 # ---------------------------------------------------------------- Building a workflow
@@ -90,6 +112,7 @@ GUIDE = (
     "check RULE: takes answers. .pass gives good answers, .fail gives the items to ask again elsewhere.\n"
     "cache 30%: remembers. Takes items. .hit gives answers, .miss gives items.\n"
     "vote 90%: compares two or more sources that were each asked the same items. Takes answers. .pass gives answers, .fail gives items.\n"
+    "transform: derive local fields. Takes answers, .data gives answers. This models processing, never executes code.\n"
     "review 98%: a person. Takes items, .data gives answers.\n"
     "filter 70% FIELD equal VALUE: takes items, .items gives the ones that match.\n"
     "limit 500: takes items. .items gives those within it, .over the rest.\n"
@@ -134,10 +157,18 @@ def built(found, on=None):
     return Result(dict(calls=quote["calls"], usd=quote["totalMicros"] / 1e6, usable=quote["usable"], sources=list(names)), text, {"build": dict(workflow=workflow, **figures)})
 
 
-def builder(known, on=None):
+def builder(known, on=None, prompt=""):
+    settings = graph_tools.explicit_settings(prompt)
+
     def build(name, per, components, connections):
-        rough, problems = graphs.read(components, connections)
-        found = graphs.assemble(dict(rough, name=name, per=per), known, on)
+        try:
+            rough, problems = graphs.read(components, connections)
+        except ValueError:
+            raise InvalidSelection("Use valid component numbers and percentages.") from None
+        if any(p["type"] == "source" and not p.get("service") for p in rough["components"]):
+            raise InvalidSelection("Every source must reference a service ID.")
+        graph_tools.pin_settings(rough, settings)
+        found = graphs.assemble(dict(rough, name=name, per=settings.get("per", per)), known, on)
         problems += found["problems"]
         if problems:
             raise InvalidSelection("Fix this and call build_workflow again with the whole workflow. " + " ".join(problems[:6]))
@@ -187,24 +218,30 @@ NEXT = {
 URGENT = ["ready", "untested", "route_found", "no_route", "failed", "stopped", "not_enough_data", "missed", "running", "holds"]
 
 
-def setup(question, providers, used, speed, evaluations, known, agent, plan_limits):
-    groups = {g: [p["id"] for p in providers if p["workload"] == g] for g in adapters.GROUPS}
+def inspect_tool(providers):
+    groups = {g: [p["id"] for p in providers if p.get("workload") == g] for g in adapters.GROUPS}
     by_id = {p["id"]: p for p in providers}
-    requested = [pid for pid, pattern in [("yahoo-finance", "yfinance|yahoo"), ("google-finance", "google finance|serpapi")]
-                 if re.search(pattern, question.prompt, re.I)]
-    if any(pid not in by_id for pid in requested):
-        return dict(source="Rules", tool="list_workloads", answer="Run npm run dev to turn on the Yahoo and Google Finance development services.")
 
     def inspect(workload):
         if workload not in groups:
             raise InvalidSelection()
         choices = [by_id[pid] for pid in groups[workload]]
         summary = [dict(id=p["id"], needsKey=p["credential"] == "missing", usdPerCall=p["pricePerCall"],
-                        fields=list(p["mapping"])) for p in choices]
+                        fields=list(p["mapping"]) if not p.get("own") else [],
+                        **({"intervals": market.INTERVALS[p["id"]]} if p["id"] in market.INTERVALS else {})) for p in choices]
         ready, locked = ([p["name"] for p in choices if (p["credential"] == "missing") == missing] for missing in (False, True))
-        return Result({"sources": summary}, " ".join(filter(None, [
+        return Result({"sources": summary, "inputOrder": adapters.GROUPS[workload][1]}, " ".join(filter(None, [
             ready and listed(ready) + (" is" if len(ready) == 1 else " are") + " ready to use.",
             locked and listed(locked) + (" needs" if len(locked) == 1 else " need") + " a key first."])))
+
+    return Tool("Checked who can answer", "Check readiness, prices and input order for one workload before a lookup or benchmark.", Inspect, inspect)
+
+
+def setup(question, providers, used, speed, evaluations, known, agent, plan_limits, offline):
+    groups = {g: [p["id"] for p in providers if p["workload"] == g] for g in adapters.GROUPS}
+    by_id = {p["id"]: p for p in providers}
+    requested = [pid for pid, pattern in [("yahoo-finance", "yfinance|yahoo"), ("google-finance", "google finance|serpapi")]
+                 if re.search(pattern, question.prompt, re.I)]
 
     def build(workload, providers, monthlyInputs, qualityPercent=90, objective="cost"):
         if len(providers) > plan_limits["providers"] or len(set(providers)) != len(providers) or not set(providers).issubset(groups.get(workload, [])):
@@ -244,38 +281,121 @@ def setup(question, providers, used, speed, evaluations, known, agent, plan_limi
 
     building = bool(re.search(WISH, question.prompt, re.I))
     tools = {
-        "build_workflow": builder(known),
-        "inspect_sources": Tool("Checked who can answer", "Check credential readiness, rates and fields for a workload.", Inspect, inspect),
+        "build_workflow": builder(known, prompt=question.prompt),
+        "prepare_lookup": lookups.tool(providers),
+        "inspect_sources": inspect_tool(providers),
         "estimate_benchmark": Tool("Worked out the cost", "Price a sample and monthly volume for compatible sources within the plan.", Estimate, estimate),
         "draft_benchmark": Tool("Planned the test", "Finish with a proposal for the user to review. Include requested providers.", Draft, draft, True),
         "review_workspace": Tool("Looked at your work so far", "Read existing evaluations and what each one is waiting for. Only for status or what-next questions. Then call answer.", Arguments, review),
-        "answer": Tool("Answered", "Finish by telling the user where things stand and the one thing to do next.", Done, lambda: Result({}, ""), True, ("review_workspace",)),
     }
+    selection = question.sourceGraph
+    if selection:
+        ready = [p["id"] for p in providers if p["workload"] == selection.workload and p["credential"] != "missing"]
+
+        if selection.workload not in groups or not set(selection.providers).issubset(ready):
+            return dict(source="Rules", tool="clarify", answer="This source selection has changed. Refresh the benchmark and check provider keys.")
+        def estimate_selection():
+            count = selection.inputs * len(selection.providers)
+            amount = selection.inputs * sum(by_id[pid]["pricePerCall"] for pid in selection.providers)
+            result = Result(dict(calls=count, usd=amount), f"With {selection.inputs:,} inputs and {len(selection.providers)} connected services, this benchmark takes {count:,} calls at a configured cost of {usd(amount)}. No requests were sent.")
+            return result
+
+        tools["price_selection"] = Tool("Priced the current selection", "Exact cost and calls for the open benchmark graph and its current inputs.", Arguments, estimate_selection, True)
+
+        def select(providers):
+            if len(providers) > plan_limits["providers"] or len(set(providers)) != len(providers) or not set(providers).issubset(ready):
+                raise InvalidSelection("Select unique ready IDs in the current workload, within the service limit.")
+            text = "Selected " + listed(by_id[pid]["name"] for pid in providers) + "." if providers else "Cleared the selection."
+            if len(providers) < 2:
+                text += " Choose at least two providers to run a benchmark."
+            return Result({}, text, dict(selection=dict(workload=selection.workload, providers=providers)))
+
+        tools["select_sources"] = Tool("Checked benchmark sources", "Finish with the full new source selection on the open benchmark graph.", Selection, select, True)
+    context = dict(inputOrder={g: adapters.GROUPS[g][1] for g in groups}, services=menu(known, question.prompt),
+                   requestedSettings=graph_tools.explicit_settings(question.prompt))
+    if selection:
+        context.update(sourceGraph=selection.model_dump(), ready=ready)
+    steps = yield from agent(context, "Choose the deliverable the user actually asked for. Use prepare_equity_pipeline for concrete stock requests and build_workflow for generic designs. "
+                             "For benchmark planning, inspect_sources then estimate_benchmark and draft_benchmark. Default monthlyInputs 10000, qualityPercent 90. "
+                             "Never substitute a benchmark for advice or a lookup. For workspace status use review_workspace then answer. "
+                             "On a benchmark graph select_sources changes ready services, price_selection reports the exact sample cost. "
+                             "Graph syntax: components ['in: input 1000','a: source ecb','ok: check','b: source frankfurter','out: output'], "
+                             "connections ['in.items > a','a.data > ok','ok.pass > out','ok.fail > b','b.data > out']. "
+                             "Items feed source, cache 30% (.hit gives answers, .miss items), review 98% (.data answers), limit 500 (.items/.over), "
+                             "split 50% (.a/.b items), filter 70% (.items). Answers feed check or vote 90% (.pass answers/.fail items), "
+                             "transform or merge (.data), output. Always wire every path through to an output.", tools, most=4,
+                             room=1500 if plan_limits["providers"] <= 3 else 4000)
+    if steps and (steps[-1][0] not in tools or tools[steps[-1][0]].terminal):
+        return reply(steps, "Groq", asked=question.prompt)
+    if local := offline():
+        return local
+    if any(pid not in by_id for pid in requested):
+        return dict(source="Rules", tool="list_workloads", answer="Run npm run dev to turn on the Yahoo and Google Finance development services.")
+    if selection:
+        if re.search(r"\b(cost|estimate|price|how many calls)\b", question.prompt, re.I) and not graph_tools.direct(question.prompt):
+            return reply([("price_selection", tools["price_selection"].title, estimate_selection())], "Rules")
+        if graph_tools.direct(question.prompt):
+            wanted = [pid for pid in ready if re.search(r"\b" + re.escape(pid).replace(r"\-", "[- ]") + r"\b", question.prompt, re.I)]
+            if wanted:
+                ids = list(selection.providers)
+                if re.search(r"\b(remove|disconnect|deselect|exclude)\b", question.prompt, re.I):
+                    ids = [pid for pid in ids if pid not in wanted]
+                elif re.search(r"\b(add|include|connect)\b", question.prompt, re.I):
+                    ids = list(dict.fromkeys(ids + wanted))
+                else:
+                    ids = wanted
+                try:
+                    return reply([("select_sources", tools["select_sources"].title, select(ids))], "Rules")
+                except InvalidSelection:
+                    pass
+            return dict(source="Rules", tool="clarify", answer="Which ready services should I select on this benchmark? Choose from " + listed(ready) + ".")
     if building:
-        steps = yield from agent(dict(services=menu(known, question.prompt)), GUIDE + "Finish with build_workflow.", {"build_workflow": tools["build_workflow"]}, most=5, room=1500 if plan_limits["providers"] <= 3 else 4000)
-        if steps:
-            return reply(steps, "Groq", asked=question.prompt)
+        settings = graph_tools.explicit_settings(question.prompt)
+        if "split" in settings and "split" in plan_limits["restricted"]:
+            return dict(source="Rules", tool="plan_limit", answer="Split traffic requires Pro. Switch plans or ask for a single path with a backup.")
         group = next((g for g, pattern in ALIASES.items() if re.search(pattern, question.prompt, re.I)), None) or next((g for text in reversed(question.context.splitlines()) for g, pattern in ALIASES.items() if re.search(pattern, text, re.I)), None)
         if not group:
             return dict(source="Rules", tool="list_workloads", answer="Tell me what kind of data the workflow is for. I can use " + listed(PLAIN_NAMES) + ".")
         wish = wishes(question.prompt)
-        named = [pid for pid in groups[group] if any(re.search(r"\b" + re.escape(label) + r"\b", question.prompt, re.I)
-                                                        for label in (pid, by_id[pid]["name"]))]
-        wanted = list(dict.fromkeys(requested + named))
+        mentions = {}
+        for pid in groups[group]:
+            aliases = [pid, by_id[pid]["name"], pid.replace("-", " ")]
+            if pid == "yahoo-finance":
+                aliases.extend(["yfinance", "Yahoo"])
+            match = re.search(r"\b(?:" + "|".join(map(re.escape, aliases)) + r")\b", question.prompt, re.I)
+            if match:
+                mentions[pid] = match.start()
+        wanted = sorted(mentions, key=mentions.get)
         if re.search(r"\ball (?:available |ready )?(?:services|providers|sources|apis)\b", question.prompt, re.I):
             wanted += [pid for pid in groups[group] if pid not in wanted and by_id[pid]["credential"] != "missing"]
         if len(wanted) > plan_limits["providers"]:
             return dict(source="Rules", tool="plan_limit", answer=f"{plan_limits['name']} allows {plan_limits['providers']} services per route. Change plans or choose fewer services.")
         ids = planner.choose(by_id.values(), group, wanted)
+        if "split" in settings:
+            if not 2 <= len(ids) <= 4 or wish["review"] or wish["vote"] or wish["limit"]:
+                return dict(source="Rules", tool="clarify", answer="I could not verify these branches. Specify two primary sources and up to two backups in order.")
+            draft = graph_tools.split_branches(ids, settings)
+            result = tools["build_workflow"].execute(**draft)
+            return reply([("build_workflow", tools["build_workflow"].title, result)], "Rules")
         if wish["vote"] and len(ids) == 2:
             ids += [pid for pid in groups[group] if pid not in ids and by_id[pid]["credential"] != "missing"][:1]
-        return reply([("build_workflow", tools["build_workflow"].title, built(graphs.compose(dict(services=ids, items=volume_in(question.prompt) or 10_000, **{k: v for k, v in wish.items() if v}), known)))], "Rules")
-    steps = yield from agent(groups, "For a question about existing work or what to do next, call review_workspace, then answer. For a workflow or pipeline, call build_workflow. Otherwise first inspect_sources for the relevant workload. Next estimate_benchmark, then draft_benchmark. "
-                             "Users may be non-technical, so infer the workload from what they are trying to do. "
-                             "Prefer ready providers except when the user specifies providers. Preserve requested volume, objective and quality. "
-                             "Use monthlyInputs 10000 and qualityPercent 90 by default.", tools)
-    if steps and steps[-1][0] in ("draft_benchmark", "answer", "build_workflow"):
-        return reply(steps, "Groq", asked=question.prompt)
+        draft = graphs.compose(dict(services=ids, items=settings.get("items") or volume_in(question.prompt) or 10_000,
+                                    per=settings.get("per", "month"), **{k: v for k, v in wish.items() if v}), known)
+        if "cache" in settings:
+            for part in draft["workflow"]["components"]:
+                if part["type"] == "cache":
+                    part["hitRate"] = settings["cache"]
+            draft["quote"] = graphs.node(dict(action="scenario", workflow=draft["workflow"], pretend=dict(multiplier=1, failed="")))
+        return reply([("build_workflow", tools["build_workflow"].title, built(draft))], "Rules")
+    if lookups.single(question.prompt):
+        try:
+            local = lookups.fallback(question.prompt, providers)
+        except InvalidSelection:
+            local = None
+        if local:
+            return reply([("prepare_lookup", tools["prepare_lookup"].title, local)], "Rules")
+        return dict(source="Rules", tool="needs_inputs", answer="I couldn’t prepare a single lookup. Include a service and its input, such as “Fetch the latest AAPL price with yfinance”. No provider was called.",
+                    links=[dict(label="See provider inputs", href="/app/providers")])
     if re.search(STATUS, question.prompt, re.I):
         return reply([("review_workspace", tools["review_workspace"].title, review())], "Rules")
 
@@ -292,9 +412,9 @@ def setup(question, providers, used, speed, evaluations, known, agent, plan_limi
     text = question.prompt + " " + question.context
     percent = re.search(r"(\d{2,3})\s*%", text)
     target = int(percent[1]) if percent and 50 <= int(percent[1]) <= 100 else 90
-    volume = volume_in(text) or 10000
+    volume = volume_in(question.prompt) or volume_in(question.context) or 10000
     objective = "quality" if re.search(r"quality first|most (accurate|reliable|usable)|best quality", text, re.I) else "cost"
-    return reply([("inspect_sources", tools["inspect_sources"].title, inspect(group)),
+    return reply([("inspect_sources", tools["inspect_sources"].title, tools["inspect_sources"].execute(group)),
                   ("draft_benchmark", tools["draft_benchmark"].title, draft(group, selected, volume, target, objective))], "Rules")
 
 
@@ -303,7 +423,7 @@ PLAIN_NAMES = [title[0].lower() + title[1:] if not title.startswith(("Euro", "Ha
 
 # ---------------------------------------------------------------- Reading a result
 
-def analysis(question, run, spec, rows, agent):
+def analysis(question, run, spec, rows, agent, offline):
     benchmark = run["benchmark"]
     metrics = benchmark["providers"]
     names = {p["id"]: p["name"] for p in spec["providers"]}
@@ -363,9 +483,11 @@ def analysis(question, run, spec, rows, agent):
     steps = yield from agent(context, "For metrics use compare_providers once per requested metric, then finish. "
                              "For route advice use replay_routes, then price_routes, then propose_workflow with a returned route ID. "
                              "Prefer routes meeting minUsable. If infeasible, finish after replay.", tools)
-    if any(r.text for _, _, r in steps):
+    if steps:
         return reply(steps, "Groq", suffix, question.prompt)
 
+    if local := offline():
+        return local
     prompt = question.prompt.lower()
     if re.search("workflow|monthly|month|price routes", prompt) and benchmark["inputs"]:
         priced = price_routes()
@@ -380,7 +502,7 @@ def analysis(question, run, spec, rows, agent):
 
 # ---------------------------------------------------------------- Rewiring a workflow
 
-def editing(question, known, agent, plan_limits):
+def editing(question, known, agent, plan_limits, offline):
     found = graphs.improve(question.workflow, question.prompt)
     quote, options = found["quote"], {p["id"]: p for p in found["proposals"]}
     per = question.workflow.per
@@ -413,16 +535,49 @@ def editing(question, known, agent, plan_limits):
         "compare_wirings": Tool("Tried other wirings", "Price every supported rewiring. Returns option IDs. IDs start with what they do: share or derive reuses one request, "
                                 "separate or fetch splits it, backup adds a fallback, alone removes one, swap changes the order, replace uses another source.", Arguments, compare),
         "choose_wiring": Tool("Chose a change", "Finish with one option ID returned by compare_wirings that best fits the request.", Pick, choose, True, ("compare_wirings",)),
-        "build_workflow": builder(known, question.workflow),
-        "finish": Tool("Done", "Finish when no option fits, or the user only asked about the current price.", Done, lambda: Result({}, ""), True, ("price_workflow", "compare_wirings")),
+        "build_workflow": builder(known, question.workflow, question.prompt),
+        "finish": Tool("Done", "Finish when no option fits, or the user only asked about the current price.", Done, lambda: Result({}, ""), True, ("price_workflow", "compare_wirings", "simulate_workflow", "inspect_graph")),
     }
     now = question.workflow.plain()
     # Names and rules a person typed stay here. The model works with ids.
     graph = dict(per=per, **graphs.lines(now))
-    steps = yield from agent(dict(workflow=graph, services=menu(known, question.prompt)), "To rewire what is there, use price_workflow, then compare_wirings, then choose_wiring. "
-                             "To add, remove or swap components, call build_workflow. Repeat every line of the current workflow that the request doesn’t change, word for word, so a backup stays a backup. " + GUIDE, tools, most=6, room=1500 if plan_limits["providers"] <= 3 else 4000)
+    if now.get("equity"):
+        graph["equity"] = now["equity"]
+    ids = {c["id"] for c in now["components"] if c["type"] != "note"}
+    if question.selected and (question.selected in ids or question.selected in [line.replace(" ", "") for line in graph["connections"]]):
+        graph["selected"] = question.selected
+    tools.update(graph_tools.tools(question, known, plan_limits, quote, graph))
+    steps = yield from agent(dict(workflow=graph, services=menu(known, question.prompt)),
+                             "Use edit_graph for targeted edits, including adding, removing, changing settings, replacing a provider, or connecting nodes. "
+                             "The current graph is in workspace.workflow. Use inspect_graph for a breakdown. Only rebuild with build_workflow for a new design. "
+                             "To insert a cache before a, disconnect input.items > a and connect input.items > cache, cache.miss > a, cache.hit > out. "
+                             "Use the actual node IDs. For what-if questions simulate_workflow then finish. For optimization use price_workflow, compare_wirings then choose_wiring. "
+                             "For current cost, price_workflow then finish. " + GUIDE, tools, most=6, room=1500 if plan_limits["providers"] <= 3 else 4000)
+    if steps and steps[-1][0] in ("edit_graph", "build_workflow", "choose_wiring", "clarify", "finish", "summarize_catalog", "prepare_lookup", "prepare_equity_pipeline", "answer"):
+        return reply(steps, "Groq", asked=question.prompt)
+    if not steps and (fallback := offline()):
+        return fallback
+    local_patch = graph_tools.local_edit(question, known)
+    if local_patch:
+        try:
+            change = tools["edit_graph"].execute(**local_patch)
+        except InvalidSelection as problem:
+            return dict(source="Rules", tool="clarify", answer=str(problem) + " Your graph is unchanged.")
+        return reply([("edit_graph", tools["edit_graph"].title, change)], "Rules")
     if any(r.text for _, _, r in steps):
         return reply(steps, "Groq", asked=question.prompt)
+    if re.search(r"\b(inspect|list|show|describe)\b.+\b(graph|canvas|connections|nodes|workflow)\b", question.prompt, re.I):
+        return reply([("inspect_graph", tools["inspect_graph"].title, tools["inspect_graph"].execute())], "Rules")
+    if re.search(r"\b(simulate|stress test|what if)\b", question.prompt, re.I):
+        multiplier = re.search(r"\b(1|2|5|10)\s*[x×]", question.prompt, re.I)
+        failed = next((c.id for c in question.workflow.components if c.type == "source" and re.search(r"\b" + re.escape(c.id) + r"\b", question.prompt, re.I)), "")
+        if not failed and re.search("down|outage|fail", question.prompt, re.I):
+            return dict(source="Rules", tool="clarify", answer="Which source node should I simulate as unavailable? Use its ID.")
+        try:
+            result = tools["simulate_workflow"].execute(multiplier=int(multiplier[1]) if multiplier else 2 if "double" in question.prompt.lower() else 1, failed=failed)
+        except InvalidSelection as problem:
+            return dict(source="Rules", tool="plan_limit", answer=str(problem))
+        return reply([("simulate_workflow", tools["simulate_workflow"].title, result)], "Rules")
     if re.search(ADD, question.prompt, re.I):
         kinds, parts = {c["type"] for c in now["components"]}, {c["id"]: c for c in now["components"]}
         ids = [c["provider"] for c in now["components"] if c["type"] == "source" and quote["parts"].get(c["id"], {}).get("on") and any(s["id"] == c["provider"] for s in known)]
@@ -433,6 +588,8 @@ def editing(question, known, agent, plan_limits):
             draft["workflow"]["name"] = now["name"]
             draft["workflow"]["evidence"] = now["evidence"]
             return reply([("price_workflow", tools["price_workflow"].title, price()), ("build_workflow", tools["build_workflow"].title, built(draft | dict(changes=graphs.node(dict(action="changes", workflow=now, rough=draft["workflow"])), was=quote), question.workflow))], "Rules")
+    if graph_tools.direct(question.prompt):
+        return dict(source="Rules", tool="clarify", answer="I couldn’t validate that change. Your graph is unchanged. Try a node ID and setting, such as “Set input.items=5000”, or name the exact connection.")
     local = [("price_workflow", tools["price_workflow"].title, price())]
     if re.search(r"^\s*(what|how much|how many|why|is |does )", question.prompt, re.I) and not re.search("improve|change|cheaper|better|should", question.prompt, re.I):
         return reply(local, "Rules")
@@ -442,43 +599,150 @@ def editing(question, known, agent, plan_limits):
     return reply(local, "Rules")
 
 
+def fallback_quote(question, providers, previous, turns):
+    """Offline support for unambiguous Yahoo requests. Never use a daily bar for an intraday question."""
+    prompt = question.prompt
+    if re.search(r"\b(build|workflow|benchmark|compare|graph|pipeline|route|design)\b", prompt, re.I):
+        return
+    if question.workflow and graph_tools.direct(prompt):
+        return
+    interval = lookups.interval_in(prompt)
+    intra = interval or re.search(r"\b(intraday|intra.day|minute bars?)\b", prompt, re.I)
+    yahoo = re.search(r"\b(yahoo|yfinance)\b", prompt, re.I)
+    recent = any("yahoo-finance" in turn.get("apiIds", []) or "yfinance" in turn["prompt"].lower() for turn in turns[-3:])
+    previous = previous if previous and previous["provider"] in market.INTERVALS else None
+    direct = lookups.direct(prompt)
+    if (yahoo or recent or previous or intra or "alpaca" in prompt.lower()) and re.search(r"\b(support|available|availability|possible|offer|provide|handle|capable|support[s]?|does it|can it|what intervals)\b", prompt, re.I):
+        if "alpaca" in prompt.lower() or previous and previous["provider"] == "alpaca" and not yahoo:
+            return dict(source="Rules", tool="describe_api", answer=market.ALPACA_HISTORY)
+        if yahoo or recent or previous:
+            return dict(source="Rules", tool="describe_api", answer=finance.YAHOO_HISTORY,
+                        why="Read from the Yahoo adapter’s capabilities.")
+    if previous and not direct and interval and not re.search(r"\b(why|what|how|explain|difference|possible|compare|instead of yahoo)\b", prompt, re.I):
+        tickers = [s for s in re.findall(r"\b[A-Z]{2,5}\b", prompt) if s not in {"USD", "API", "US", "OHLC", "OHLCV", "ETF", "NYSE"}]
+        specified_day = re.search(r"\b\d{4}-\d{2}-\d{2}\b", prompt)
+        direct = ("alpaca" if "alpaca" in prompt.lower() else previous["provider"], [tickers[0] if len(tickers) == 1 else previous["symbol"],
+                                    specified_day[0] if specified_day else previous["date"]], interval)
+    if direct and previous and not interval and previous.get("interval") and not re.search(r"\bdaily\b", prompt, re.I):
+        direct = (*direct[:2], previous["interval"])
+    if not direct and intra and (yahoo or recent or previous):
+        return dict(source="Rules", tool="clarify", answer=finance.YAHOO_HISTORY + " Which symbol and interval should I use?")
+    if not direct:
+        if previous and not any(re.search(pattern, prompt, re.I) for pattern in ALIASES.values()) and not question.workflow and not question.runId:
+            return dict(source="Rules", tool="clarify", answer=f"The previous lookup was for {previous['symbol']} at {previous.get('interval', '1d')}. Which symbol, interval or date should change?")
+        return
+    if intra and not interval:
+        return dict(source="Rules", tool="clarify", answer="Which intraday interval should I use, for example 5m or 15m?")
+    try:
+        result = lookups.prepare(providers, *direct)
+    except InvalidSelection as problem:
+        reason = str(problem) if any(p["id"] == direct[0] for p in providers) else "Yahoo Finance is disabled. Enable EVOLVIO_FINANCE_DEMO=1 or use the development server."
+        return dict(source="Rules", tool="lookup_unavailable", answer=reason)
+    return reply([("prepare_lookup", "Prepared one lookup", result)], "Rules")
+
+
 # ---------------------------------------------------------------- One turn
 
 def converse(question, user, catalog, key, model, claim, why=lambda: None):
     """Yields `step` events as work finishes, then one `reply`."""
+    if question.progress:
+        yield dict(type="progress", title="Checking your workspace", detail="Reading available services and plan limits")
     with transaction() as db:
         plan_limits = tiers.limits(db, user)
+        providers = adapters.providers(db, user, catalog)
+
+    def saved_workflows():
+        with transaction() as db:
+            return db.all(user, "workflows")
+
+    directory = discovery.tools(catalog, providers, saved_workflows)
+
+    thread = question.thread or question.runId or "workspace"
+    with transaction() as db:
+        memory = conversation.read(db, user, thread)
+    turns = memory["turns"]
+    history = conversation.messages(turns)
+    if question.context and not turns:
+        history = [{"role": "user", "content": redact(question.context)}]
+    inspect = inspect_tool(providers)
+    pipeline = equity_tool.tool(question, providers, plan_limits)
 
     def agent(context, instructions, tools, **room):
-        instructions += (f" Use up to {plan_limits['providers']} services and {plan_limits['components']} components."
+        tools = {**tools, **directory, "prepare_equity_pipeline": pipeline, "inspect_sources": inspect, "prepare_lookup": lookups.tool(providers),
+                 "clarify": Tool("Needs clarification", "Ask for one essential missing detail in message. Never ask for keys.", Final,
+                                 lambda: Result({}, "Which API, symbol or interval should I use?"), True),
+                 "answer": Tool("Answered", "Explain previous messages or a reviewed workspace. Use search_catalog for any new API discovery.", Final,
+                                lambda: Result({}, ""), True, () if turns else ("review_workspace", "describe_api", "search_catalog"))}
+        equity_tool.guard(tools, question.prompt)
+        instructions += (f" Plan: {plan_limits['name']}. Use up to {plan_limits['providers']} services and {plan_limits['components']} components."
                          f" Unavailable component types: {plan_limits['restricted']}.")
-        prompt = f"Previous questions: {question.context}\nCurrent request: {question.prompt}"
-        return (yield from run_agent(prompt, context, instructions, tools, key, model, claim, **room))
+        if question.recentApis:
+            ids = set(catalog).union(p["id"] for p in providers)
+            context = dict(context, previousApiResultsInOrder=[pid for pid in question.recentApis if pid in ids])
+        steps = yield from run_agent(question.prompt, context, instructions, tools, key, model, claim, history=history,
+                                     progress=question.progress, **room)
+        if steps and turns:
+            # Numeric claims about earlier tool results can be checked after the model finishes.
+            steps[-1][2].data["previousFacts"] = turns
+        return steps
 
-    if question.workflow:
-        with transaction() as db:
-            known = graphs.services(adapters.providers(db, user, catalog), catalog)
-        answer = yield from editing(question, known, agent, plan_limits)
+    def offline():
+        """Only used after the model was unavailable or could not complete a tool call."""
+        if re.search(r"\b(how many|which provider|what (?:was|were|did)|why (?:was|did))\b", question.prompt, re.I):
+            receipt = next((t for t in reversed(turns) if t.get("proposal", {}).get("result")), None)
+            if receipt and re.search(r"\b(bars|returned|skipped|pipeline|symbols|stocks)\b", question.prompt, re.I):
+                return dict(source="Rules", tool="answer", answer=receipt["answer"])
+        try:
+            if batch := equity_tool.offline(question, pipeline, turns):
+                return reply([("prepare_equity_pipeline", pipeline.title, batch)], "Rules")
+        except InvalidSelection as problem:
+            return dict(source="Rules", tool="clarify", answer=str(problem))
+        search = discovery.local_search(question.prompt)
+        if search:
+            name, params = search
+            if name == "search_catalog" and question.sourceGraph and not any(re.search(pattern, question.prompt, re.I) for pattern in ALIASES.values()):
+                params["workload"] = question.sourceGraph.workload
+            return reply([(name, directory[name].title, directory[name].execute(**params))], "Rules")
+        previous = next((turn.get("lookup") for turn in reversed(turns) if turn.get("lookup")), None)
+        return fallback_quote(question, providers, previous, turns)
+
+    if re.fullmatch(r"\s*/?(tools|help)\s*[?.!]*\s*|\s*what (?:tools|capabilities|actions) (?:can you use|do you have|are available|does the agent have).*|\s*what can (?:you|the agent) do.*", question.prompt, re.I):
+        answer = dict(source="Rules", tool="list_tools", capabilities=TOOL_GROUPS,
+                      answer="I can search the API database, prepare lookups and benchmarks, analyze results and change graphs. Open a workflow or benchmark to work directly on it. You approve all live calls.",
+                      why="These tools are built into Evolvio.")
+    elif question.workflow:
+        known = graphs.services(providers, catalog)
+        answer = yield from editing(question, known, agent, plan_limits, offline)
     elif question.runId:
         with transaction() as db:
             run = db.get(user, "runs", question.runId)
             require(run["status"] == "done", "Finish the benchmark before asking about it.")
             spec = db.get(user, "evaluations", run["evaluationId"])["spec"]
             rows = runner.evidence(db, user, run)
-        answer = yield from analysis(question, run, spec, rows, agent)
+        answer = yield from analysis(question, run, spec, rows, agent, offline)
     else:
         with transaction() as db:
             providers, used, speed = planner.context(db, user, catalog)
             evaluations = db.all(user, "summaries")
-        answer = yield from setup(question, providers, used, speed, evaluations, graphs.services(providers, catalog), agent, plan_limits)
+        answer = yield from setup(question, providers, used, speed, evaluations, graphs.services(providers, catalog), agent, plan_limits, offline)
+    if answer["tool"] in ("edit_graph", "select_sources") and graph_tools.direct(question.prompt):
+        # A request to add or configure a node cannot implicitly authorize deleting others.
+        removed = set()
+        if answer["tool"] == "edit_graph":
+            removed = {c.id for c in question.workflow.components} - {c["id"] for c in answer["edits"][0]["workflow"]["components"]}
+        elif question.sourceGraph:
+            removed = set(question.sourceGraph.providers) - set(answer["selection"]["providers"])
+        if not removed or re.search(r"\b(remove|delete|drop|replace|swap|switch|select|deselect|disconnect|exclude|only|just)\b", question.prompt, re.I):
+            answer["apply"] = True
     proposed = [*answer.get("edits", []), *([answer["build"]] if answer.get("build") else [])]
     for option in proposed:
         problem = tiers.workflow_problem(plan_limits, option["workflow"])
         if problem:
             answer = dict(source=answer["source"], tool="plan_limit", answer=problem + " Change the plan in the sidebar or ask for a smaller workflow.")
             break
-    if answer["source"] == "Rules":
+    if answer["source"] == "Rules" and "why" not in answer:
         answer["why"] = why()
+    conversation.remember(user, thread, memory["generation"], conversation.summarize(question.prompt, answer, thread))
     yield dict(type="reply", reply=answer)
 
 

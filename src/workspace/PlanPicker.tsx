@@ -1,6 +1,7 @@
 import { ChevronsUpDown, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Progress } from '../ui/Progress.tsx'
 import { Subscription } from '../backend/contract.ts'
 import { messageOf } from './hooks.ts'
 import { studioCall } from './Studio.tsx'
@@ -56,6 +57,7 @@ export function PlanPicker({ current, onChange }: { current: Subscription; onCha
           </div>
           <p className="hint">You’ve used {current.agentUsed} requests today. Usage carries over when you switch and resets at midnight UTC. Groq availability and API provider charges are separate.</p>
           <p className="hint">Your saved work stays in this browser’s workspace. Larger workflows can still be opened and exported on Free.</p>
+          {busy && <Progress label="Switching the workspace plan" />}
           {error && <p role="alert">{error}</p>}
         </dialog>, document.body)}
     </>

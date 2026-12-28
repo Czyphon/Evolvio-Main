@@ -6,6 +6,7 @@ import { tryRoute, type Tried } from '../../dummy/engine/manual.ts'
 import type { Candidate, Goal, Limit, Optimization, Provider, ProviderMetrics, Route, Spec } from '../backend/contract.ts'
 import { ms, num, pct, plural, price, share, usd } from '../format.ts'
 import { Block, Bullet, Failure, Loading, Warnings } from '../ui/bits.tsx'
+import { Progress } from '../ui/Progress.tsx'
 import { FrontierChart } from '../ui/charts.tsx'
 import { firstStop, RouteGraph, secondStop, segmentStop } from '../ui/RouteGraph.tsx'
 import { RouteChip, RouteLine } from '../ui/RouteLine.tsx'
@@ -49,7 +50,7 @@ function unpack(text: string | null, spec: Spec): Routes | undefined {
 const GUESS = 0.9
 
 function Optimizer({ evaluation: { id, spec }, run, reload }: Followed) {
-  const { backend, changed, info } = useWorkspace(), router = useRouter(), { busy: freezing, error: freezeError, act } = useAction(), query = useSearchParams()
+  const { backend, changed, info } = useWorkspace(), router = useRouter(), { busy: freezing, error: freezeError, act } = useAction('Saving the selected route'), query = useSearchParams()
   const [goal, setGoal] = useState<Goal>(spec.goal), [selected, select] = useState<string>(), [other, setOther] = useState<string>()
   const settled = useSettled(goal, 120)
   const runId = run!.id
@@ -124,6 +125,7 @@ function Optimizer({ evaluation: { id, spec }, run, reload }: Followed) {
             : <Recommendation result={shown} spec={spec} onAdjust={(more) => change({ ...goal, ...more })}>
                 {shown.status === 'route_found' && <button type="button" className="button primary" disabled={freezing || stale} onClick={freeze}>{freezing ? 'Freezing' : 'Freeze this route'}</button>}
               </Recommendation>}
+          {stale && <Progress label="Replaying candidate routes" />}
           {error && <Failure message={error} onRetry={retry} />}
           {freezeError && <Failure message={freezeError} />}
         </div>

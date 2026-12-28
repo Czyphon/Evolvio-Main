@@ -1,3 +1,4 @@
+import { Progress } from './Progress.tsx'
 import type { CSSProperties, ReactNode, Ref } from 'react'
 import type { Rate, Result } from '../backend/contract.ts'
 import { num, pct, RESULT_TEXT, share } from '../format.ts'
@@ -20,7 +21,7 @@ export const ProviderName = ({ slot, name }: { slot: number; name: string }) => 
 export const Failure = ({ message, onRetry, children }: { message: string; onRetry?: () => void; children?: ReactNode }) => (
   <div className="failure" role="alert"><p>{message}</p>{children}{onRetry && <button type="button" className="button small" onClick={onRetry}>Try again</button>}</div>
 )
-export const Loading = ({ what }: { what: string }) => <p className="loading" role="status">Loading {what}</p>
+export const Loading = ({ what }: { what: string }) => <span className="loading"><Progress label={'Loading ' + what} /></span>
 export const Warnings = ({ list }: { list: string[] }) => list.length > 0 && <ul className="plain">{list.map((w) => <li key={w}>{w}</li>)}</ul>
 
 /** A part of a report that can be folded away. */

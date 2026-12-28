@@ -33,7 +33,7 @@ export function AgentsScreen() {
       <div className="page">
         <p>Work with the built-in agent, or connect the coding agent you already use. Neither can call a service, spend money, freeze a route or read a key.</p>
         <details className="block" open><summary><h2 className="head">The built-in agent</h2></summary><div className="block-body">
-          <p>It opens beside any screen with the button at the top right, or Ctrl J, and knows what you are looking at. It plans tests, builds workflows from a description, explains results and suggests changes.</p>
+          <p>It opens beside any screen with the button at the top right, or Ctrl J, and knows what you are looking at. It can search the API database, edit the open workflow, select benchmark services and explain results. Ask for a preview to review wiring before applying it. Use Undo to reverse a direct canvas edit.</p>
           {connection.kind === 'studio' && <ModelStatus stamp="page" />}
           <Link className="button" href="/app/assistant">Open it on its own page</Link>
         </div></details>

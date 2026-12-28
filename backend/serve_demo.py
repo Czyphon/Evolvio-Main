@@ -29,18 +29,21 @@ def web_entry(dev, port, host):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dev", action="store_true", help="Start Next.js in development mode.")
-    dev = parser.parse_args().dev
-    if dev:
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dev", action="store_true", help="Start Next.js in development mode.")
+    mode.add_argument("--local", action="store_true", help="Serve the built app on localhost with development adapters and .env.")
+    args = parser.parse_args()
+    local = args.dev or args.local
+    if local:
         from .dev_env import load_development
         load_development(ROOT)
         os.environ["EVOLVIO_LOCAL_DEV"] = "1"
     else:
         os.environ.pop("EVOLVIO_LOCAL_DEV", None)
     port = int(os.environ.get("PORT", "3000"))
-    host = "localhost" if dev else "0.0.0.0"
+    host = "localhost" if local else "0.0.0.0"
     api_port = 8790 if port == 8789 else 8789
-    web = web_entry(dev, port, host)
+    web = web_entry(args.dev, port, host)
     api = [sys.executable, "-m", "uvicorn", "backend.app:app", "--host", "127.0.0.1", "--port", str(api_port)]
     web_env = {**os.environ, "HOSTNAME": host, "PORT": str(port), "EVOLVIO_API_URL": f"http://127.0.0.1:{api_port}"}
     from .dev_env import PROVIDER_VARS

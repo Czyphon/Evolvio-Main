@@ -5,7 +5,7 @@ const routes = new Map([
 ])
 const maxBytes = 5_000_000
 const getPath = /^(info|studio|providers|workflows|projects\/private\/evaluations|evaluations\/[a-f0-9]{32}|runs\/[a-f0-9]{32}(\/(cases|additions))?|policies\/[a-f0-9]{32}|tests\/[a-f0-9]{32}|agent)$/
-const postPath = /^(subscription|assistant(\/stream)?|plans|tests|tests\/[a-f0-9]{32}\/stop|benchmarks|providers|providers\/test-call|workflows\/(save|delete)|workspace\/clear|providers\/[a-z-]+\/(settings|trial|credential|remove)|projects\/private\/evaluations|evaluations\/[a-f0-9]{32}\/(runs|preview\/[a-z-]+)|runs\/[a-f0-9]{32}\/(cancel|optimize|additions|branch)|policies\/[a-f0-9]{32}\/validate)$/
+const postPath = /^(subscription|assistant(\/(stream|history|reset))?|plans|tests|tests\/[a-f0-9]{32}\/stop|benchmarks|providers|providers\/test-call|workflows\/(save|delete)|workspace\/clear|providers\/[a-z-]+\/(settings|trial|credential|remove)|projects\/private\/evaluations|evaluations\/[a-f0-9]{32}\/(runs|preview\/[a-z-]+)|runs\/[a-f0-9]{32}\/(cancel|optimize|additions|branch)|policies\/[a-f0-9]{32}\/validate)$/
 
 async function readBody(request: Request) {
   const reader = request.body?.getReader()
@@ -53,7 +53,7 @@ async function forward(request: Request, { params }: { params: Promise<{ path: s
       body,
       redirect: 'error',
       cache: 'no-store',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(pathname.startsWith('assistant') ? 48_000 : 28_000)]),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(pathname.startsWith('assistant') ? 48_000 : 36_000)]),
     })
     const session = response.headers.get('set-cookie')
     return new Response(response.body, {

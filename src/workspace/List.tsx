@@ -26,7 +26,7 @@ type Key = keyof typeof SORT
 const linkTo = (e: EvaluationSummary) => `/app/evaluations/${e.id}`
 
 export function List() {
-  const router = useRouter(), sample = useAction(), agent = useAgent()
+  const router = useRouter(), sample = useAction('Opening an example evaluation'), agent = useAgent()
   const project = useProject(), { changes, connection, connect } = useWorkspace()
   const { data, error, retry } = useLoad(`list/${changes}`, (b, signal) => b.listEvaluations(project, signal))
   const [view, setView] = useState<'table' | 'board'>('table')

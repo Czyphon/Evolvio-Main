@@ -8,7 +8,7 @@ PLANS = {
     "free": dict(name="Free", monthlyUSD=0, providers=3, components=12, connections=24,
                  inputs=1000, segments=5, rehearsal=1000, testItems=25, agentRequests=12,
                  restricted=["split", "filter", "merge"]),
-    "pro": dict(name="Pro", monthlyUSD=19, providers=25, components=80, connections=160,
+    "pro": dict(name="Pro", monthlyUSD=49, providers=25, components=80, connections=160,
                 inputs=3000, segments=8, rehearsal=10000, testItems=100, agentRequests=120,
                 restricted=[]),
 }

@@ -37,7 +37,7 @@ export function EvidenceStep({ evaluation, run, reload }: Followed) {
 const VERDICT = { holds: 'The route holds up on unseen inputs', missed: 'The route missed on unseen inputs', inconclusive: 'The test is too small to be sure' }
 
 function Frozen({ id, status, evaluation, run, reload }: { id: string; status: string; evaluation: Evaluation; run: Run; reload: () => void }) {
-  const { backend, changed } = useWorkspace(), { busy, error, act } = useAction()
+  const { backend, changed } = useWorkspace(), { busy, error, act } = useAction('Validating the frozen route')
   const { data: policy, error: loadError, retry } = useLoad(`policy/${id}/${status}`, (b, signal) => b.getPolicy(id, signal))
   if (!policy) return loadError ? <Failure message={loadError} onRetry={retry} /> : <Loading what="the route" />
   const { spec } = evaluation, slots = slotsOf(spec.providers), v = policy.validation
@@ -119,7 +119,7 @@ function Unseen({ policy, spec }: { policy: Policy; spec: Spec }) {
 }
 
 function Downloads({ evaluation, run, policy }: { evaluation: Evaluation; run: Run; policy: Policy | null }) {
-  const { backend } = useWorkspace(), { busy, error, act } = useAction()
+  const { backend } = useWorkspace(), { busy, error, act } = useAction('Preparing the download')
   const { name } = evaluation.spec
   const json = (what: string, content: unknown) => download(fileName(name, what), `${JSON.stringify(content, null, 2)}\n`, 'application/json')
   return (

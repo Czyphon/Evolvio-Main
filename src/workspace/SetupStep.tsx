@@ -67,7 +67,7 @@ export function SetupStep({ evaluation, run, reload }: Followed) {
 
 function Preview({ id, provider }: { id: string; provider: Provider }) {
   const [result, setResult] = useState<Observation>()
-  const { busy, error, act } = useAction()
+  const { busy, error, act } = useAction('Calling the selected provider')
   return <div className="button-row">
     <button className="button small" type="button" disabled={busy || !!result}
       onClick={() => act(async () => setResult(await studioCall(`evaluations/${id}/preview/${provider.id}`, Observation,
@@ -100,7 +100,7 @@ function InputCounts({ spec }: { spec: Spec }) {
 
 /** A full benchmark has its own authorization, separate from the single-call preview. */
 function Authorize({ evaluation: { id, spec }, run, reload }: Followed) {
-  const { backend, changed, connection } = useWorkspace(), router = useRouter(), { busy, error, act } = useAction()
+  const { backend, changed, connection } = useWorkspace(), router = useRouter(), { busy, error, act } = useAction('Starting the benchmark')
   const live = connection.kind === 'studio'
   const [cap, setCap] = useState(String(live ? spec.estimate.usd : Math.ceil(spec.estimate.usd)))
   const [calls, setCalls] = useState(String(spec.estimate.calls))

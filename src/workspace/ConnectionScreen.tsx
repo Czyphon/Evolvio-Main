@@ -9,7 +9,7 @@ import { ClearWorkspace } from './Studio.tsx'
 
 /** Chooses which adapter the workspace uses. It has to work when the current backend doesn't. */
 export function ConnectionScreen() {
-  const { connection, connect, info } = useWorkspace(), { busy, error, act } = useAction()
+  const { connection, connect, info } = useWorkspace(), { busy, error, act } = useAction('Checking the backend connection')
   const [kind, setKind] = useState(connection.kind)
   const [text, setText] = useState(connection.kind === 'http' ? connection.url : 'http://localhost:8787')
   const [tested, setTested] = useState<{ url: string; info: Info }>()

@@ -13,7 +13,7 @@ import { studioCall, type Workload } from './Studio.tsx'
 export function AddKey({ provider, vault, onAdded, cancel }: {
   provider: Provider; vault: boolean; onAdded: () => void; cancel: () => void
 }) {
-  const { busy, error, act } = useAction()
+  const { busy, error, act } = useAction('Saving the provider key')
   const alpaca = provider.id === 'alpaca'
   return <form className="key-form" autoComplete="off" onSubmit={event => {
     event.preventDefault()

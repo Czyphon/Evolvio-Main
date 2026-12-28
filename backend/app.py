@@ -11,7 +11,9 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from .studio import studio, lifespan
 from .store import owner
+from . import conversation
 from .agent import trouble
+from .agent_prompt import GROUPS as TOOL_GROUPS
 from .tiers import reserve_turn
 from .assistant import Question, respond, stream
 
@@ -83,7 +85,21 @@ def why_not():
 def agent_status():
     used = groq_calls if groq_date == date.today() else 0
     model, *others = GROQ_MODEL.split(",")
-    return dict(configured=bool(GROQ_KEY), model=model, standIn=others[0] if others else None, used=used, limit=GROQ_LIMIT, trouble=why_not())
+    return dict(configured=bool(GROQ_KEY), model=model, standIn=others[0] if others else None, used=used, limit=GROQ_LIMIT, trouble=why_not(), capabilities=TOOL_GROUPS)
+
+
+@app.post("/assistant/history")
+def assistant_history(body: conversation.Thread, user=Depends(owner)):
+    from .store import transaction
+    with transaction() as db:
+        turns = conversation.read(db, user, body.thread)["turns"]
+        return {"turns": [{k: v for k, v in t.items() if k != "receipt"} for t in turns]}
+
+
+@app.post("/assistant/reset")
+def assistant_reset(body: conversation.Thread, user=Depends(owner)):
+    conversation.clear(user, body.thread)
+    return {"turns": []}
 
 
 @app.post("/assistant")

@@ -7,6 +7,7 @@ import { ms, num, OUTCOME_TEXT, pct, plural, price, share, usd } from '../format
 import { Block, Cells, Failure, Loading, ProviderName, RateView, Warnings } from '../ui/bits.tsx'
 import { LatencyChart } from '../ui/charts.tsx'
 import { MatchedField } from '../ui/MatchedField.tsx'
+import { Progress } from '../ui/Progress.tsx'
 import { useAction, useLoad, useWorkspace, type Followed } from './hooks.ts'
 import { NextStep, NotYet } from './next.tsx'
 
@@ -29,13 +30,13 @@ export function BenchmarkStep({ evaluation, run, reload }: Followed) {
   )
 }
 function Running({ run, spec, reload }: { run: Run; spec: Spec; reload: () => void }) {
-  const { backend, changed } = useWorkspace(), { busy, error, act } = useAction()
+  const { backend, changed } = useWorkspace(), { busy, error, act } = useAction('Cancelling the benchmark')
   const { progress } = run
   return (
     <div className="stack" role="group" aria-label="Progress">
       <h2>{run.status === 'queued' ? 'Waiting to start' : 'Calling every provider with the same inputs'}</h2>
       <p className="quiet">You can leave this page. The run keeps going.</p>
-      <p className="sr-only" role="status">{pct(progress.callsDone / Math.max(1, progress.callsTotal), 0)} finished</p>
+      <Progress label={`${num(progress.callsDone)} of ${num(progress.callsTotal)} calls complete`} done={progress.callsDone} total={progress.callsTotal} detail={progress.activity} />
       <dl className="plate">
         {progress.providers.map((p, slot) => (
           <div className="plate-row" key={p.providerId}>

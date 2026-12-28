@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { num } from '../format.ts'
 import { Failure } from '../ui/bits.tsx'
-import { askAgent, Plan, type Service, type Step } from '../workspace/agent.ts'
-import { Composer, Steps } from '../workspace/AgentDock.tsx'
+import { appendStep, askAgent, Plan, type Reply, type Service, type Step } from '../workspace/agent.ts'
+import { Actions, Composer, ConversationMemory, Steps } from '../workspace/AgentDock.tsx'
 import { messageOf, useAction, useProject, useWorkspace } from '../workspace/hooks.ts'
 import { AddKey } from '../workspace/SourceGraph.tsx'
 import { studioCall, useStudio } from '../workspace/Studio.tsx'
@@ -18,8 +18,8 @@ const IDEAS = ['Exchange rates for our invoices', 'The weather where our stores 
 
 /** Say what you need. The agent does the rest, and stops once: before anything is called. */
 export function GuideHome() {
-  const { connection, connect } = useWorkspace(), router = useRouter(), example = useAction()
-  const [need, setNeed] = useState(''), [steps, setSteps] = useState<Step[]>([]), [plan, setPlan] = useState<Plan>(), [said, setSaid] = useState<string>(), [error, setError] = useState<string>()
+  const { connection, connect } = useWorkspace(), router = useRouter(), example = useAction('Opening the example')
+  const [need, setNeed] = useState(''), [steps, setSteps] = useState<Step[]>([]), [plan, setPlan] = useState<Plan>(), [said, setSaid] = useState<Reply>(), [error, setError] = useState<string>()
   const asking = !!need && !plan && !said && !error, stop = useRef<AbortController>(null)
   useEffect(() => () => stop.current?.abort(), [])
   const reset = () => { stop.current?.abort(); setNeed(''); setSteps([]); setPlan(undefined); setSaid(undefined); setError(undefined) }
@@ -28,10 +28,10 @@ export function GuideHome() {
     setNeed(text)
     const mineStop = stop.current = new AbortController()
     try {
-      const reply = await askAgent({ prompt: text }, (s) => setSteps((old) => [...old, s]), mineStop.signal)
+      const reply = await askAgent({ prompt: text, thread: 'guide' }, (s) => setSteps((old) => appendStep(old, s)), mineStop.signal)
       if (mineStop.signal.aborted) return
       if (reply.plan) setPlan(reply.plan)
-      else setSaid(reply.answer)
+      else setSaid(reply)
     } catch (e) { if (!mineStop.signal.aborted) setError(messageOf(e)) }
   }
   if (connection.kind !== 'studio') return (
@@ -44,10 +44,11 @@ export function GuideHome() {
       <h1>What data do you need?</h1>
       <p className="lead">Describe it the way you’d tell a colleague. I’ll find services that have it, test them, and tell you which to use.</p>
       <Composer key={asking ? 'asking' : 'ready'} label="What you need" placeholder="We need today’s exchange rate on about 5,000 invoices a month" busy={asking} onSend={ask} note="You approve before anything is called" />
-      {need && <div className="guide-working">{asking ? <><p>“{need}”</p><Steps steps={steps} busy /></> : said ? <p role="status">{said}</p> : error && <Failure message={error} onRetry={() => ask(need)} />}</div>}
+      <ConversationMemory thread="guide" busy={asking} onReset={reset} />
+      {need && <div className="guide-working">{asking ? <><p>“{need}”</p><Steps steps={steps} busy /></> : said ? <><Steps steps={said.written ? said.steps ?? [] : (said.steps ?? []).slice(0, -1)} /><p role="status">{said.answer}</p><Actions reply={said} />{said.why && <p className="hint">{said.why}</p>}</> : error && <Failure message={error} onRetry={() => ask(need)} />}</div>}
       {!asking && (
         <>
-          <ul className="guide-ideas">{IDEAS.map((idea) => <li key={idea}><button type="button" onClick={() => ask(idea)}>{idea}</button></li>)}</ul>
+          <ul className="guide-ideas">{['Fetch the latest S&P 500 price with yfinance', ...IDEAS].map((idea) => <li key={idea}><button type="button" onClick={() => ask(idea)}>{idea}</button></li>)}</ul>
           <p className="quiet">Want to see where this ends up? <button type="button" className="link" disabled={example.busy} onClick={() => example.act(async () => { const made = await studioCall('example', z.object({ id: z.string() }), {}); router.push(`/app/guide/${made.id}`) })}>{example.busy ? 'Opening an example' : 'Open a finished example'}</button>, with made-up numbers.</p>
           {example.error && <Failure message={example.error} />}
         </>
@@ -59,7 +60,7 @@ export function GuideHome() {
 const LEVELS = [{ value: 80, name: 'Most of the time', note: '80 out of 100' }, { value: 90, name: 'Nearly always', note: '90 out of 100' }, { value: 95, name: 'Practically always', note: '95 out of 100' }]
 
 function Review({ plan, need, onPlan, onRestart }: { plan: Plan; need: string; onPlan: (p: Plan) => void; onRestart: () => void }) {
-  const { backend, changed, info } = useWorkspace(), project = useProject(), router = useRouter(), change = useAction(), start = useAction()
+  const { backend, changed, info } = useWorkspace(), project = useProject(), router = useRouter(), change = useAction('Recalculating the plan'), start = useAction('Saving the approved plan')
   const { data: studio, retry } = useStudio(), [adding, setAdding] = useState<string>(), [volume, setVolume] = useState(String(plan.monthlyInputs))
   const locked = plan.providers.filter((p) => p.needsKey), spare = plan.providers.length + plan.others.length > 2
   const revise = (more: Partial<{ providers: string[]; monthlyInputs: number; qualityPercent: number; objective: string }>) => change.act(async () => onPlan(await studioCall('plans', Plan, {

@@ -129,7 +129,7 @@ describe('the workflow editor', () => {
     await user.click(screen.getByRole('button', { name: 'Test' }))
     expect(await screen.findByText(/^Sends recorded inputs through this wiring/)).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Rehearse' }))
-    expect(screen.getByText(/gave the answers the benchmark recorded/)).toBeTruthy()
+    expect(await screen.findByText(/gave the answers the benchmark recorded/)).toBeTruthy()
     // The same inputs and the same answers can only come to the same share.
     const rows = [...document.querySelectorAll('.versus > div')].map((r) => [...r.children].map((c) => c.textContent)), [, saw, expected] = rows.find((r) => r[0] === 'Usable')!
     expect(Math.abs(parseFloat(saw!) - parseFloat(expected!))).toBeLessThan(6)

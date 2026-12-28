@@ -13,6 +13,7 @@ import time
 from urllib.parse import quote
 
 import httpx
+from . import market
 from .store import now, require
 
 # Query-authenticated requests must never appear in client diagnostics.
@@ -99,9 +100,11 @@ def providers(db, user, catalog):
         key = db.get(user, "keys", pid, True)
         config = db.get(user, "settings", pid, True) or {}
         auth = "header" if pid in ("alpaca", "twelve-data", "newsapi", "gnews") else "query" if pid in KEY_NAMES else "none"
-        result.append(dict(id=pid, name=entry["name"], endpoint=entry["endpoint"] + TEMPLATES.get(pid, ""),
+        intervals = {"intervals": list(market.INTERVALS[pid])} if pid in market.INTERVALS else {}
+        result.append(dict(**intervals, id=pid, name=entry["name"], endpoint=entry["endpoint"] + TEMPLATES.get(pid, ""),
                            auth=auth, authName=KEY_NAMES.get(pid, ""), pricePerCall=0, billsFailures=True,
-                           timeoutMs=20000 if pid in LIBRARY_VERSIONS else 12000,
+                           # The ECB data service can take over 20 seconds even for a single historical rate.
+                           timeoutMs=30000 if pid == "ecb" else 20000 if pid in LIBRARY_VERSIONS else 12000,
                            mapping={k: v for k, v in zip(GROUPS[group][2], paths) if v}, mappingVersion=1,
                            apiVersion=LIBRARY_VERSIONS.get(pid, "catalog-v1"), workload=group, credential="not_needed" if auth == "none" else
                            "set" if key and key["ciphertext"] else "missing") | config)
@@ -166,9 +169,18 @@ def enabled(pid):
     return True
 
 
-def normalize(group, values, provider_ids=()):
-    require(set(values) == set(GROUPS[group][1]), "Match all lookup columns to this workload.")
+def normalize(group, values, provider_ids=(), *, trial=False):
+    pid = next(iter(provider_ids), "") if len(set(provider_ids)) == 1 else ""
+    equity = trial and pid in market.INTERVALS and group == "equity_daily_bars"
+    required = set(GROUPS[group][1]) | ({"interval"} if equity and "interval" in values else set())
+    require(set(values) == required, "Match all lookup columns to this workload.")
     data = {k: v.strip() for k, v in values.items()}
+    if equity and "interval" in data:
+        try:
+            data["interval"] = market.native(pid, data["interval"])
+        except ValueError:
+            require(False, f"Choose a supported bar interval for {pid}.")
+    intraday = equity and market.minutes(data.get("interval", "1d"))
     if "story" in data:
         require(re.fullmatch(r"[1-9][0-9]{0,9}", data["story"]), "Enter a positive Hacker News story ID.")
     if "word" in data:
@@ -177,18 +189,24 @@ def normalize(group, values, provider_ids=()):
     if "topic" in data:
         data["topic"] = " ".join(data["topic"].split()).lower()
         require(re.fullmatch(r"[\w][\w '.-]{0,99}", data["topic"]), "Enter a short news topic without search operators.")
-    if "date" in data:
+    latest = equity and data.get("date") == "latest"
+    if "date" in data and not latest:
         try:
             day = date.fromisoformat(data["date"])
         except ValueError:
             raise ValueError("Use YYYY-MM-DD dates.")
-        require(day <= date.today() and (group != "equity_daily_bars" or day < date.today()), "Use completed dates.")
+        require(day <= date.today() and (equity or group != "equity_daily_bars" or day < date.today()), "Use completed dates.")
+        if intraday and pid == market.YAHOO:
+            days = 30 if data["interval"] == "1m" else 730 if intraday == 60 else 60
+            require(day > date.today() - timedelta(days=days), f"For this Yahoo intraday interval choose a trading day within the last {days} days.")
         if "google-finance" in provider_ids:
             require(day >= date.today() - timedelta(days=31), "Use a trading date in the past month for Google Finance.")
         data["date"] = day.isoformat()
     for k in ("asset", "symbol"):
         if k in data:
             data[k] = data[k].upper()
+            if k == "symbol" and data[k] == "^GSPC" and set(provider_ids) == {"yahoo-finance"}:
+                continue
             pattern = r"[A-Z][A-Z0-9]{0,9}" + (r"(?::(?:NASDAQ|NYSE))?" if k == "symbol" else "")
             require(re.fullmatch(pattern, data[k]), "Use a ticker such as AAPL or IBM:NYSE.")
             data[k] = data[k].removesuffix(":NASDAQ")
@@ -230,6 +248,8 @@ def fetch(provider, inputs, secret):
     url = httpx.URL(provider["endpoint"].format(**values))
     headers = {"User-Agent": "Evolvio/1.0 (matched API evaluation)", "Host": url.host, "Accept-Encoding": "identity"}
     if pid == "alpaca":
+        if "interval" in inputs or inputs["date"] == "latest":
+            url = url.copy_with(params=market.alpaca_query(inputs))
         headers["APCA-API-KEY-ID"], headers["APCA-API-SECRET-KEY"] = secret.split(":", 1)
     elif pid == "twelve-data":
         headers["Authorization"] = "apikey " + secret
@@ -334,6 +354,8 @@ def select(pid, inputs, body, own=False):
     if pid == "twelve-data":
         return next((r for r in doc["values"] if r["datetime"][:10] == inputs["date"]), None)
     if pid == "alpaca":
+        if "interval" in inputs or inputs["date"] == "latest":
+            return market.alpaca_rows(doc, inputs)
         return next((r for r in doc["bars"] or [] if r["t"][:10] == inputs["date"]), None)
     return doc
 
@@ -368,15 +390,24 @@ def sample_input(group):
 
 
 def observe(p, case, spec, secret, call=None):
-    started, stamp, status, values = time.monotonic(), now(), None, {}
+    started, stamp, status, values, session_date = time.monotonic(), now(), None, {}, None
+    series = {}
     try:
         status, body = (call or fetch)(p, case["input"], secret)
         if status == 200:
             row = select(p["id"], case["input"], body, bool(p.get("own")))
             result = "no_match" if row is None else "answered"
             if result == "answered":
-                values = {f["id"]: read(row, p["mapping"][f["id"]], f["id"]) if f["id"] in p["mapping"] else None
-                          for f in spec["fields"]}
+                if p["id"] in market.INTERVALS and (case["input"].get("date") == "latest" or "interval" in case["input"]):
+                    session_date = date.fromisoformat(row["sessionDate"]).isoformat()
+                def mapped(bar):
+                    return {f["id"]: read(bar, p["mapping"][f["id"]], f["id"]) if f["id"] in p["mapping"] else None
+                            for f in spec["fields"]}
+                if p["id"] in market.INTERVALS and "interval" in case["input"]:
+                    bars = [dict(timestamp=datetime.fromisoformat(bar["timestamp"]).isoformat(), values=mapped(bar)) for bar in row["bars"]]
+                    market.validate_times(bars, case["input"])
+                    series = dict(interval=case["input"]["interval"], bars=bars)
+                values = mapped(row)
                 if secret and any(secret in str(v) for v in values.values()):
                     values, result = {}, "rejected"
         else:
@@ -390,6 +421,9 @@ def observe(p, case, spec, secret, call=None):
         result = "unavailable"
     except OverflowError:
         result = "rate_limited"
+    except market.TruncatedPage:
+        result = "malformed"
+        series = dict(warning="Alpaca returned a partial page. Shorten the range and try again.")
     except (LookupError, ValueError, TypeError, AttributeError, RecursionError, csv.Error):
         result = "malformed"
     elapsed = round(1000 * (time.monotonic() - started), 2)
@@ -419,4 +453,4 @@ def observe(p, case, spec, secret, call=None):
         elif required.intersection(wrong):
             outcome = "wrong_value"
     return dict(providerId=p["id"], passedChecks=passed, outcome=outcome, values=values, missing=missing,
-                wrong=wrong, latencyMs=elapsed, cost=cost, attempts=[attempt])
+                wrong=wrong, latencyMs=elapsed, cost=cost, attempts=[attempt], **series, **({"sessionDate": session_date} if session_date else {}))

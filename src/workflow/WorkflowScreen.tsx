@@ -1,5 +1,6 @@
 'use client'
 import { Download, Link2, Play, Plus, Redo2, Sparkles, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
+import { useActivity } from '../ui/Progress.tsx'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
@@ -21,6 +22,7 @@ import { library, listCatalog, newWorkflowId, type CatalogEntry, type Component,
 import { BLANK, FORMATS, TEMPLATES } from './templates.ts'
 import { showPlans } from '../workspace/PlanPicker.tsx'
 import { planProblem, Scenarios } from './Scenarios.tsx'
+import { EquitySettings } from './EquityPanel.tsx'
 import { TestPanel, useTests } from './TestPanel.tsx'
 import { about, ICONS, KIND, money, Thumbnail, toGraph } from './view.tsx'
 
@@ -36,7 +38,8 @@ const prefersLocked = () => { try { return localStorage.getItem(LOCKED) === '1' 
 export function WorkflowScreen() {
   const { connection, changes: stamp, info: { subscription } } = useWorkspace(), store = library(connection.kind === 'studio'), router = useRouter()
   const id = useSearchParams().get('open'), [made, setMade] = useState<Saved>()
-  const { data, error, retry } = useLoad(`workflows/${stamp}/${id ?? ''}`, (_, signal) => store.list(signal))
+  // Autosave refreshes the gallery. Keep an open editor mounted so it retains its undo stack.
+  const { data, error, retry } = useLoad(`workflows/${id ?? stamp}`, (_, signal) => store.list(signal))
   const locked = (w: Workflow) => subscription && planProblem(w, subscription.plans[subscription.tier])
   const open = (workflow: Workflow) => { if (locked(workflow)) { showPlans(); return } const entry = { id: newWorkflowId(), workflow, positions: {}, locked: prefersLocked(), updatedAt: new Date().toISOString() }; setMade(entry); router.push(`/app/workflows?open=${entry.id}`) }
   if (id) {
@@ -120,6 +123,7 @@ function Editor({ id, start, onSave, before, inside = false, fresh = false, sugg
   useEffect(() => setBlocked(undefined), [subscription?.tier])
   const [adding, setAdding] = useState(!start.workflow.components.some((c) => c.type === 'source')), [picked, pick] = useState<Picked>(), [idea, setIdea] = useState<Idea | undefined>(() => { const list = suggested ? changes(start.workflow, suggested) : []; return suggested && list.length ? { id: 'agent', title: 'What the agent suggests', workflow: suggested, changes: list } : undefined })
   const [saved, setSaved] = useState<'saved' | 'saving' | string>('saved')
+  useActivity(saved === 'saving' && !issue ? 'Saving the workflow' : undefined)
   const quote = useMemo(() => price(workflow), [workflow]), ideas = useMemo(() => improve(workflow).slice(0, 3), [workflow]), first = useMemo(() => price(start.workflow), [start.workflow])
 
   const t = useTests(id, workflow), [testing, setTesting] = useState(false), [item, setItem] = useState<string>()
@@ -176,7 +180,20 @@ function Editor({ id, start, onSave, before, inside = false, fresh = false, sugg
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
   }, [])
-  useSubject({ key: id, about: workflow.name, ideas: ['Make it cheaper', 'Add a cache in front', 'Have a person check what fails', 'What does it cost now?'], workflow, onEdit: (e) => { pick(undefined); setIdea(e) } })
+  useSubject({ key: id, about: workflow.name, ideas: ['Make it cheaper', 'Add a cache in front', 'Have a person check what fails', 'What does it cost now?', 'Show the nodes and connections'], workflow,
+    selected: picked && ('node' in picked ? picked.node : picked.edge),
+    onEdit: (e) => { pick(undefined); setIdea(e) },
+    onAddSource: (source) => {
+      const provider = live?.find(p => p.id === source.id)
+      add(provider ? fromProvider(provider) : { ...fromCatalog(source), unitMicros: Math.round((source.usdPerCall ?? 0) * 1e6) })
+    },
+    onApply: (reply) => {
+      const patch = reply.edits?.[0]
+      if (idea || issue || reply.tool !== 'edit_graph' || !patch || !edit(patch.workflow)) return false
+      pick(undefined)
+      return true
+    },
+  })
 
   const shown = idea?.workflow ?? workflow, shownQuote = useMemo(() => (idea ? price(idea.workflow) : quote), [idea, quote]), trace = testing && !idea && !t.stale ? t.tried?.trace : undefined
   const view = useMemo(() => toGraph(shown, shownQuote, idea?.changes, idea && workflow, trace), [shown, shownQuote, idea, workflow, trace]), places = useMemo(() => (locked ? settle(view.nodes, view.edges, positions) : undefined), [locked, view, positions])
@@ -233,16 +250,17 @@ function Editor({ id, start, onSave, before, inside = false, fresh = false, sugg
                   <p className="total"><strong>{money(shownQuote.totalMicros)}</strong><span>a {workflow.per}</span></p>
                   {shownQuote.totalMicros !== first.totalMicros && <p className="hint">{money(Math.abs(shownQuote.totalMicros - first.totalMicros))} {shownQuote.totalMicros < first.totalMicros ? 'less' : 'more'} than when you opened it</p>}
                   <dl className="figures">
-                    <div><dt>Calls expected</dt><dd>{about(shownQuote.calls)}</dd></div><div><dt>Calls at worst</dt><dd>{num(shownQuote.callLimit)}</dd></div>
+                    <div><dt>{workflow.equity ? 'Calls if connected' : 'Calls expected'}</dt><dd>{about(shownQuote.calls)}</dd></div><div><dt>Calls at worst</dt><dd>{num(shownQuote.callLimit)}</dd></div>
                     {shownQuote.workMicros > 0 && <div><dt>Transforms</dt><dd>{money(shownQuote.workMicros)}</dd></div>}
-                    {shownQuote.usable !== null && <div><dt>{shownQuote.outputs.length > 1 ? 'Usable, lowest output' : 'Usable'}</dt><dd>{pct(shownQuote.usable)}</dd></div>}
+                    {shownQuote.usable !== null && <div><dt>{workflow.equity ? 'Usable series, estimated' : shownQuote.outputs.length > 1 ? 'Usable, lowest output' : 'Usable'}</dt><dd>{pct(shownQuote.usable)}</dd></div>}
                   </dl>
                 </section>
+                {!idea && live && <EquitySettings workflow={workflow} live={live} edit={edit} />}
                 {chain && !idea && !issue && <section>
                   <button className="button small" type="button" onClick={() => setIdea({ id: 'chain', title: 'Try each service until one passes', workflow: chain, changes: changes(workflow, chain) })}>Chain all {serviceCount} services</button>
                   <p className="hint">Preview a fallback route in service order. Each failure goes to the next service.</p>
                 </section>}
-                {serviceCount > 2 && shown.connections.filter(x => x.port === 'fail').length > 1 && <section><p className="hint">Third and later attempts use overall pass rates. Rehearse with recorded inputs to check how failures overlap.</p></section>}
+                {shownQuote.longestChain > 2 && <section><p className="hint">This route can try up to {shownQuote.longestChain} services in sequence. Third and later attempts use overall pass rates. Rehearse with recorded inputs to check how failures overlap.</p></section>}
                 {subscription && !issue && <Scenarios workflow={shown} pro={subscription.tier === 'pro'} />}
                 {shownQuote.issues.length > 0 && <section aria-label="Needs attention"><h2>Needs attention</h2><ul className="issues">{shownQuote.issues.map((i) => <li key={i.at + i.text}><button type="button" onClick={() => i.at && pick({ node: i.at })}><TriangleAlert aria-hidden />{i.text}</button></li>)}</ul></section>}
                 {ideas.length > 0 && (
@@ -266,7 +284,7 @@ function Editor({ id, start, onSave, before, inside = false, fresh = false, sugg
 
 const BLOCKS: [string, Kind[]][] = [['Start and finish', ['input', 'output', 'note']], ['Decide what to ask', ['filter', 'cache', 'limit', 'split']], ['Handle the answers', ['check', 'vote', 'merge', 'transform', 'review']]]
 const fromProvider = (p: Provider): Component => ({ id: p.id, name: p.name.slice(0, 80), type: 'source', provider: p.id, gives: FORMATS[p.workload ?? ''] ?? [], perItem: 1, unitMicros: Math.round(p.pricePerCall * 1e6), passRate: 0.95, capacity: p.capacity || null })
-const fromCatalog = (e: CatalogEntry): Component => ({ id: e.id, name: e.name.slice(0, 80), type: 'source', provider: e.id, gives: FORMATS[e.workload] ?? [], perItem: 1, unitMicros: 0, passRate: 0.95 })
+const fromCatalog = (e: Pick<CatalogEntry, 'id' | 'name' | 'workload'>): Extract<Component, { type: 'source' }> => ({ id: e.id, name: e.name.slice(0, 80), type: 'source', provider: e.id, gives: FORMATS[e.workload] ?? [], perItem: 1, unitMicros: 0, passRate: 0.95 })
 
 /** Everything that can go on the canvas. Drag it there, or press it. */
 function Palette({ onAdd, open, setOpen, live = [], matching, full, sourcesFull }: { full: boolean; sourcesFull: boolean; onAdd: (part: Component) => void; open: boolean; setOpen: (open: boolean) => void; live?: Provider[]; /** The kind of data already benchmarked here, which goes first. */ matching?: string }) {
@@ -325,7 +343,8 @@ function PartPanel({ part, workflow, quote, onChange, onRemove, onClose, provide
         <div className="inspector-head">{ICONS[part.type]}<h2>{KIND[part.type].name}</h2><button type="button" className="icon-button" aria-label="Close details" onClick={onClose}><X aria-hidden /></button></div>
         {part.type === 'note' ? <label className="form-field">Text<textarea rows={5} maxLength={400} value={part.name} onChange={(e) => e.target.value && onChange({ ...part, name: e.target.value })} /></label>
           : <label className="form-field">Name<input value={part.name} maxLength={80} onChange={(e) => e.target.value && onChange({ ...part, name: e.target.value })} /></label>}
-        {part.type === 'input' && <NumberField name={`Items a ${workflow.per}`} value={part.items} min={1} max={10_000_000} step={1} onChange={(items) => onChange({ ...part, items })} />}
+        {part.type === 'input' && workflow.equity && <p>{workflow.equity.symbols.join(', ')} · {workflow.equity.interval} bars. Close this panel to edit the equity settings.</p>}
+        {part.type === 'input' && !workflow.equity && <NumberField name={`Items a ${workflow.per}`} value={part.items} min={1} max={10_000_000} step={1} onChange={(items) => onChange({ ...part, items })} />}
         {part.type === 'source' && (
           <>
             {(provider || metrics) && !more.data?.fixed && (

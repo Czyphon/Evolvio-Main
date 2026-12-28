@@ -35,13 +35,23 @@ Switch between them at the top of the sidebar. Both show the same evaluations.
 - **Guided** asks what data you need, in your own words. The agent picks the services, chooses enough public examples to settle the question, and says what the test costs and how long it takes. You make one decision: whether to go ahead. Then it runs the test, finds the best order, checks it on examples it kept back, and writes instructions for whoever builds your software. It only finishes evaluations that were started there, so looking at a technical one never freezes or tests it.
 - **Technical** shows every input, field, cap and interval. The agent opens beside any screen with the button at the top right or Ctrl J, and knows what you are looking at.
 
+## Run a single lookup
+
+Open [Guided](http://localhost:3000/app/guide) or the [agent](http://localhost:3000/app/assistant). Choose **Fetch the latest S&P 500 price with yfinance**. Review the symbol and price, then click **Approve 1 lookup**. The progress bar shows when Evolvio is waiting for the provider. The response includes the trading date, values, elapsed time and configured cost. Yahoo’s latest daily bar may be delayed or still in progress.
+
+Type `/tools` or expand **25 agent tools** in the dock. Try “Find news APIs without a key”. With a workflow open, ask “Insert a 35% cache before ECB” or “Set input volume to 5000”. Explicit edits use autosave and Undo. Ask for a preview to review the proposal first. On **New evaluation**, the agent can connect and disconnect ready sources for the active workload.
+
+For a multi-stock test, ask “Build a 5m pipeline for NVDA, AAPL, MSFT and ORCL using Yahoo Finance and Alpaca. Use the last completed session, roll up to 15m and 1h, and compare with native daily bars.” Supply an explicit recent trading date for a repeatable test. The approval card lists usable adapters and the maximum calls and cost. Expand a result for the series and daily differences, or download the complete CSV. **Open on the canvas** saves the workflow. Change its tickers, date range, intervals and wiring before running it again.
+
+Try “Can Yahoo Finance provide intraday data?”, “Get five-minute bars for the S&P 500” and “Make that fifteen minutes instead”. Review each lookup before running it. Intraday results include a chart, timestamped prices and a CSV download. Open **Conversation memory** to inspect or clear the latest 12 exchanges for this chat. Groq selects tools first when configured. Local rules cover some requests during outages or rate limits. Benchmark plans and workflow drafts have separate review and run controls. See [how the agent works](docs/studio.md#agent-and-workflow).
+
 ## Try Free and Pro
 
 Open the built-in workspace at [/app/workflows](http://localhost:3000/app/workflows). Select **Free plan** in the sidebar, then **Switch to Pro**. The same switch is available in Guided view. The demo saves the selection in your browser’s workspace and never collects payment.
 
 | Per workspace | Free | Pro |
 | --- | ---: | ---: |
-| Monthly price (USD) | $0 | $19 |
+| Monthly price (USD) | $0 | $49 |
 | Services per workflow or benchmark | 3 | 25 |
 | Components / connections | 12 / 24 | 80 / 160 |
 | Inputs / segments per benchmark | 1,000 / 5 | 3,000 / 8 |
@@ -72,6 +82,8 @@ Your own APIs only work where Evolvio runs on your computer, or where `EVOLVIO_O
 After a route is tested, **Evidence** and the Guided view both offer a brief to paste into a coding agent. It gives the order, requests, checks and fallback rule, and names keys only as environment variables.
 
 ## Deploy the demo
+
+To run a local production build with your development settings, use `npm run build` then `npm run start:local` from the activated Python environment. This serves the compiled app on localhost with the same .env and demo adapters as development.
 
 Railway builds a single service from the included Dockerfile. The healthcheck verifies that both the Next.js server and FastAPI respond. No keys are required for the FX example. For persistence across deployments set `DATABASE_URL`. To enable encrypted provider keys set `EVOLVIO_VAULT_KEY`. For Groq tool selection and workflow ranking set `GROQ_API_KEY`. [Railway deployment guide](docs/railway.md)
 
@@ -165,7 +177,7 @@ With the HTTP adapter, a run makes real HTTP calls from the dummy backend to the
 - Set-aside inputs can't influence a route, and stay hidden until a frozen one is tested on them.
 - An answer that can't be checked is never counted as correct.
 - Failures stay in every total, and so does their cost.
-- An agent, built in or connected, can prepare work but never start it. Calls, spending and keys always wait for a person.
+- The built-in agent can apply reversible graph edits. Live provider calls, spending and credential changes require a person.
 - Keys go to the backend once and are in no response, report or file.
 - Observed, estimated and production evidence are kept apart. There is no production evidence yet, and the site says so.
 

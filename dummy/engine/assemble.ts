@@ -31,7 +31,7 @@ export function blankPart(type: Component['type'], id: string): Component {
   }
 }
 
-function build(p: RoughPart, id: string, services: Service[], problems: string[], was?: Component): Component | undefined {
+export function buildPart(p: RoughPart, id: string, services: Service[], problems: string[], was?: Component): Component | undefined {
   if (!Object.hasOwn(PORTS, p.type)) { problems.push(`"${p.type}" is not a kind of component. Use ${Object.keys(PORTS).join(', ')}.`); return }
   const type = p.type as Component['type'], base = was?.type === type ? was : blankPart(type, id), name = (type === 'note' ? p.note ?? p.name : p.name)?.trim().slice(0, type === 'note' ? 400 : 80)
   const c = { ...base, id, ...(name && !(was && base === was) && { name }) } as Component, cents = p.usdPer1000 === undefined ? undefined : Math.round(between(p.usdPer1000, 0, 1e6, 0) * 1000)
@@ -67,12 +67,12 @@ export function assemble(rough: Rough, services: Service[], on?: Workflow): Asse
     if (used.has(id)) { problems.push(`Two components are called "${p.id}". Give each its own id.`); while (used.has(id)) id += '-2' }
     used.add(id)
     names.set(p.id, id)
-    const c = build(p, id, services, problems, on?.components.find((x) => x.id === id))
+    const c = buildPart(p, id, services, problems, on?.components.find((x) => x.id === id))
     if (c) components.push(c)
   }
   // A model is never sent someone's notes, so it can't be the one to drop them.
   for (const n of on?.components ?? []) if (n.type === 'note' && !used.has(n.id)) components.push(n)
-  let w: Workflow = { schemaVersion: 2, name: (rough.name?.trim() || on?.name || 'New workflow').slice(0, 80), per: ['run', 'day', 'week', 'month'].includes(rough.per ?? '') ? rough.per! : on?.per ?? 'month', components, connections: [], evidence: on?.evidence ?? null, note: on?.note ?? '' }
+  let w: Workflow = { ...(on?.equity && { equity: on.equity }), schemaVersion: 2, name: (rough.name?.trim() || on?.name || 'New workflow').slice(0, 80), per: ['run', 'day', 'week', 'month'].includes(rough.per ?? '') ? rough.per! : on?.per ?? 'month', components, connections: [], evidence: on?.evidence ?? null, note: on?.note ?? '' }
   // Data that has nothing to do with each other can't be told apart by the engine unless every format is known.
   for (const x of rough.connections.slice(0, 160)) {
     const from = components.find((c) => c.id === (names.get(x.from) ?? x.from)), to = components.find((c) => c.id === (names.get(x.to) ?? x.to))

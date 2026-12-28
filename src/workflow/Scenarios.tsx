@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { price } from '../../dummy/engine/workflow.ts'
+import { scenario } from '../../dummy/engine/workflow.ts'
 import { pct } from '../format.ts'
 import { showPlans } from '../workspace/PlanPicker.tsx'
 import type { TierPlan } from '../backend/contract.ts'
@@ -15,15 +15,7 @@ export function planProblem(w: Workflow, plan?: TierPlan) {
   if (restricted) return `The ${restricted.type} component requires Pro.`
 }
 
-export function scenario(w: Workflow, multiplier: number, failed: string) {
-  const down = w.components.find(c => c.id === failed && c.type === 'source')
-  return price({ ...w, components: w.components.map(c => {
-    if (c.type === 'input') return { ...c, items: Math.min(10_000_000, c.items * multiplier) }
-    if (c.type === 'source' && down?.type === 'source' && (c.id === failed || (down.provider && c.provider === down.provider)))
-      return { ...c, passRate: 0, usableRate: 0, measured: false }
-    return c
-  }) })
-}
+export { scenario }
 
 export function Scenarios({ workflow, pro }: { workflow: Workflow; pro: boolean }) {
   const [load, setLoad] = useState(2), [failed, setFailed] = useState('')

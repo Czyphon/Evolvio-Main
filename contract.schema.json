@@ -315,6 +315,12 @@
         "minimum": 0,
         "maximum": 9007199254740991
       },
+      "intervals": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "workload": {
         "type": "string"
       },
@@ -967,6 +973,12 @@
                   "minimum": 0,
                   "maximum": 9007199254740991
                 },
+                "intervals": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "workload": {
                   "type": "string"
                 },
@@ -1533,6 +1545,9 @@
       "progress": {
         "type": "object",
         "properties": {
+          "activity": {
+            "type": "string"
+          },
           "callsDone": {
             "type": "integer",
             "minimum": 0,

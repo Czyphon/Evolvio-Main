@@ -22,7 +22,7 @@ export function ApiEvidence({ provider, inputs, usable, running, ended, runId, e
   /** Real services can't join made-up results. */
   simulated?: boolean
 }) {
-  const { backend } = useWorkspace(), { busy, error, act } = useAction(), most = Math.round(provider.pricePerCall * 1e6) * inputs / 1e6
+  const { backend } = useWorkspace(), { busy, error, act } = useAction('Updating the provider benchmark'), most = Math.round(provider.pricePerCall * 1e6) * inputs / 1e6
   const own = (r?: Run | null) => r?.progress.providers[0]?.providerId === provider.id, now = own(running) ? running : null, failed = !now && !usable && own(ended) && ended!.status !== 'done' ? ended : null
   const start = () => act(async () => onStarted(runId ? await backend.addToRun(runId, provider.id, most, inputs) : await backend.benchmarkAlone(provider.id, most, inputs)))
   return (
@@ -30,6 +30,7 @@ export function ApiEvidence({ provider, inputs, usable, running, ended, runId, e
       {now ? (
         <>
           <p role="status">Benchmarking. {num(now.progress.callsDone)} of {num(now.progress.callsTotal)} calls, {usd(now.progress.spend)} spent.</p>
+          {now.progress.activity && <p className="hint">{now.progress.activity}</p>}
           <div className="meter" role="progressbar" aria-label={`Benchmarking ${provider.name}`} aria-valuemin={0} aria-valuemax={now.progress.callsTotal} aria-valuenow={now.progress.callsDone}><b style={{ width: pct(now.progress.callsDone / Math.max(1, now.progress.callsTotal)) }} /></div>
           <button type="button" className="button small" disabled={busy} onClick={() => act(async () => { await backend.cancelRun(now.id) })}>Stop</button>
         </>

@@ -1,5 +1,6 @@
 'use client'
 import { useId, useMemo, useState, type FormEvent } from 'react'
+import { Progress } from '../ui/Progress.tsx'
 import type { FieldRule, Provider, ProviderDraft, TestCall } from '../backend/contract.ts'
 import { HINTS, STANDARD_FIELDS } from '../fields.ts'
 import { ATTEMPT_TEXT, ms, price } from '../format.ts'
@@ -36,7 +37,7 @@ const own = (value: unknown, key: string) => (value && typeof value === 'object'
 
 /** Adds a provider. The key goes to the backend once and is never shown again. */
 export function ProviderForm({ example, kind, onAdded, onCancel }: { example?: Provider; kind?: DataKind; onAdded: (p: Provider) => void; onCancel?: () => void }) {
-  const { backend, info } = useWorkspace(), testing = useAction(), saving = useAction(), uid = useId()
+  const { backend, info } = useWorkspace(), testing = useAction('Testing the provider connection'), saving = useAction('Saving provider settings'), uid = useId()
   const FIELDS = kind?.fields ?? STANDARD_FIELDS
   const [form, setForm] = useState<Form>(EMPTY), [asked, setAsked] = useState(false)
   const [input, setInput] = useState<Record<string, string>>(kind?.example ?? {}), [reply, setReply] = useState<TestCall>(), [suggested, setSuggested] = useState(false)
@@ -108,6 +109,8 @@ export function ProviderForm({ example, kind, onAdded, onCancel }: { example?: P
         </tbody>
       </table>
       {asked && !mapped.length && <p className="problem">Say where at least one field is.</p>}
+      {testing.busy && <Progress label="Waiting for the provider to answer" />}
+      {saving.busy && <Progress label="Saving the provider" />}
       {saving.error && <Failure message={saving.error} />}
       <div className="button-row">
         <button className="button primary" disabled={saving.busy}>{saving.busy ? 'Adding' : 'Add provider'}</button>

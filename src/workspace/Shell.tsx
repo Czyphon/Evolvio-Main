@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createBackend, loadConnection, saveConnection, type Backend, type Connection, type EvaluationSummary, type Info } from '../backend/index.ts'
 import { Failure, Loading, StatusIcon, Wordmark } from '../ui/bits.tsx'
+import { ActivityBar } from '../ui/Progress.tsx'
 import { ThemeSwitch } from '../ui/theme.tsx'
 import { AgentProvider, Dock, useAgent } from './AgentDock.tsx'
 import { Bar } from './Bar.tsx'
@@ -106,6 +107,7 @@ function Frame({ body, find, side, dock }: { body: ReactNode; find?: () => void;
   }, [path])
   return (
     <>
+      <ActivityBar />
       <a className="skip" href="#main">Skip to content</a>
       <div className={agent?.open && !guided ? 'shell docked' : 'shell'}>
         <div className={open ? 'sidebar open' : 'sidebar'}>

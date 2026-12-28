@@ -1,15 +1,16 @@
 'use client'
-import { ArrowDown, ArrowUp, Columns3, Plus, Table2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Columns3, Plus, Rows3 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { z } from 'zod'
 import { studioCall } from './Studio.tsx'
-import { useAction } from './hooks.ts'
+import { useAgent } from './AgentDock.tsx'
+import { Bar } from './Bar.tsx'
 import { useState } from 'react'
 import type { EvaluationSummary, Result } from '../backend/contract.ts'
 import { day, num, plural, RESULT_TEXT, usd } from '../format.ts'
-import { Bullet, Failure, Loading, ResultTag } from '../ui/bits.tsx'
-import { useLoad, useProject, useWorkspace } from './hooks.ts'
+import { Bullet, Failure, Loading, StatusIcon } from '../ui/bits.tsx'
+import { useAction, useLoad, useProject, useWorkspace } from './hooks.ts'
 
 const GROUPS: { name: string; of: Result[] }[] = [
   { name: 'Waiting on you', of: ['route_found', 'untested', 'ready', 'running'] },
@@ -25,7 +26,7 @@ type Key = keyof typeof SORT
 const linkTo = (e: EvaluationSummary) => `/app/evaluations/${e.id}`
 
 export function List() {
-  const router = useRouter(), sample = useAction()
+  const router = useRouter(), sample = useAction(), agent = useAgent()
   const project = useProject(), { changes, connection, connect } = useWorkspace()
   const { data, error, retry } = useLoad(`list/${changes}`, (b, signal) => b.listEvaluations(project, signal))
   const [view, setView] = useState<'table' | 'board'>('table')
@@ -42,66 +43,76 @@ export function List() {
   )
   const bullets = (e: EvaluationSummary) => { const names = e.providers.map((p) => p.name).join(', '); return <span className="bullets" role="img" aria-label={names} title={names}>{e.providers.map((p, slot) => <Bullet key={p.id} slot={slot} />)}</span> }
   return (
-    <div className="page wide-page">
-      <div className="page-head"><h1>Evaluations</h1><Link className="button primary" href="/app/new"><Plus aria-hidden />New evaluation</Link></div>
-      <p>Each one tests your providers on the same inputs, then looks for the cheapest route that is still good enough.</p>
-      {connection.kind === 'studio' && <div className="button-row spaced">
-        <Link className="button small" href="/app/assistant">Draft with the assistant</Link>
-        <Link className="button small" href="/app/providers">Explore APIs</Link>
-        <button className="button small" disabled={sample.busy} onClick={() => sample.act(async () => {
-          const example = await studioCall('example', z.object({ id: z.string() }), {})
-          router.push('/app/evaluations/' + example.id + '/benchmark')
-        })}>Simulate Yahoo and Alpaca</button>
-        <button className="button small" onClick={() => connect({ kind:'sample' })}>Company examples</button>
+    <>
+      <Bar title="Evaluations"><Link className="button primary" href="/app/new"><Plus aria-hidden />New evaluation</Link></Bar>
+      <div className="page">
+        {error && <Failure message={error} onRetry={retry} />}
+        {!data && !error && <Loading what="evaluations" />}
+        {data?.length === 0 && (
+          <div className="empty">
+            <h2>Nothing here yet</h2>
+            <p>An evaluation sends the same inputs to your selected services, then finds the cheapest order to call them in that is still good enough.</p>
+            <div className="button-row"><Link className="button primary" href="/app/new">Set one up</Link>{agent && connection.kind === 'studio' && <button type="button" className="button" onClick={() => agent.setOpen(true)}>Ask the agent to plan it</button>}</div>
+          </div>
+        )}
+        {data && data.length > 0 && matches && (
+          <>
+            <div className="view-bar">
+              <div className="chips" role="group" aria-label="Filter">
+                <button type="button" aria-pressed={!group} onClick={() => setGroup(undefined)}>All <span>{data.length}</span></button>
+                {GROUPS.map((g) => <button key={g.name} type="button" aria-pressed={group === g.name} onClick={() => setGroup(g.name)}>{g.name} <span>{data.filter((e) => inGroup(e, g.name)).length}</span></button>)}
+              </div>
+              <div className="button-row">
+                <label className="search"><span className="sr-only">Find an evaluation</span><input type="search" placeholder="Find by name" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+                <div className="segments" role="group" aria-label="View">
+                  <button type="button" aria-pressed={view === 'table'} onClick={() => setView('table')}><Rows3 aria-hidden />Table</button>
+                  <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}><Columns3 aria-hidden />Board</button>
+                </div>
+              </div>
+            </div>
+            <p className="sr-only" role="status">{matches.length} shown</p>
+            {matches.length === 0 && <div className="empty"><p>No evaluations match.</p><button type="button" className="button" onClick={() => { setSearch(''); setGroup(undefined) }}>Clear filters</button></div>}
+            {matches.length > 0 && view === 'table' && (
+              <table className="database list">
+                <thead><tr>{head('name', 'Evaluation')}<th scope="col">Result</th><th scope="col">Providers</th><th scope="col" className="n">Inputs</th>{head('spend', 'Spent', true)}{head('createdAt', 'Created', true)}</tr></thead>
+                <tbody>
+                  {matches.map((e) => (
+                    <tr key={e.id}>
+                      <th scope="row"><StatusIcon result={e.result} /><div><Link href={linkTo(e)}>{e.name}</Link>{e.headline !== RESULT_TEXT[e.result] && <span>{e.headline}</span>}</div></th>
+                      <td>{RESULT_TEXT[e.result]}</td><td>{bullets(e)}</td>
+                      <td className="n" data-label="Inputs">{num(e.inputs)}</td><td className="n" data-label="Spent">{e.spend === null ? 'Nothing' : usd(e.spend)}</td><td className="n">{day(e.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {matches.length > 0 && view === 'board' && (
+              <div className="board scroll-x" tabIndex={0} role="group" aria-label="Board">
+                {GROUPS.flatMap((g) => g.of).map((result) => {
+                  const list = matches.filter((e) => e.result === result)
+                  return list.length > 0 && (
+                    <section key={result}>
+                      <h2><StatusIcon result={result} />{RESULT_TEXT[result]} <span>{list.length}</span></h2>
+                      {list.map((e) => <Link key={e.id} className="card" href={linkTo(e)}><strong>{e.name}</strong><span>{e.headline}</span><span>{plural(e.inputs, 'input')}, {day(e.createdAt)}</span>{bullets(e)}</Link>)}
+                    </section>
+                  )
+                })}
+              </div>
+            )}
+          </>
+        )}
+        {data && connection.kind === 'studio' && (
+          <div className="button-row">
+            <span className="quiet">To look around first:</span>
+            <button type="button" className="button small" disabled={sample.busy} onClick={() => sample.act(async () => {
+              const example = await studioCall('example', z.object({ id: z.string() }), {})
+              router.push('/app/evaluations/' + example.id + '/benchmark')
+            })}>{sample.busy ? 'Making it' : 'Add a simulated result'}</button>
+            <button type="button" className="button small" onClick={() => connect({ kind: 'sample' })}>Browse sample companies</button>
+          </div>
+        )}
         {sample.error && <Failure message={sample.error} />}
-      </div>}
-      {error && <Failure message={error} onRetry={retry} />}
-      {!data && !error && <Loading what="evaluations" />}
-      {data?.length === 0 && <div className="empty"><h2 className="head">Nothing here yet</h2><p>Bring a file of inputs you really process, and at least two providers that can answer them.</p><Link className="button primary" href="/app/new">Create the first evaluation</Link></div>}
-      {data && data.length > 0 && matches && (
-        <>
-          <div className="view-bar">
-            <div className="tabs" role="group" aria-label="View">
-              <button type="button" aria-pressed={view === 'table'} onClick={() => setView('table')}><Table2 aria-hidden />Table</button>
-              <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}><Columns3 aria-hidden />Board</button>
-            </div>
-            <label className="search"><span className="sr-only">Find an evaluation</span><input type="search" placeholder="Find by name" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-          </div>
-          <div className="chips" role="group" aria-label="Filter">
-            <button type="button" aria-pressed={!group} onClick={() => setGroup(undefined)}>All <span>{data.length}</span></button>
-            {GROUPS.map((g) => <button key={g.name} type="button" aria-pressed={group === g.name} onClick={() => setGroup(g.name)}>{g.name} <span>{data.filter((e) => inGroup(e, g.name)).length}</span></button>)}
-          </div>
-          <p className="sr-only" role="status">{matches.length} shown</p>
-          {matches.length === 0 && <div className="empty"><p>No evaluations match.</p><button type="button" className="button" onClick={() => { setSearch(''); setGroup(undefined) }}>Clear filters</button></div>}
-          {matches.length > 0 && view === 'table' && (
-            <table className="database list">
-              <thead><tr>{head('name', 'Evaluation')}<th scope="col">Result</th><th scope="col">Providers</th><th scope="col" className="n">Inputs</th>{head('spend', 'Spent', true)}{head('createdAt', 'Created', true)}</tr></thead>
-              <tbody>
-                {matches.map((e) => (
-                  <tr key={e.id}>
-                    <th scope="row"><Link href={linkTo(e)}>{e.name}</Link><span>{e.headline}</span></th>
-                    <td><ResultTag result={e.result} /></td><td>{bullets(e)}</td>
-                    <td className="n" data-label="Inputs">{num(e.inputs)}</td><td className="n" data-label="Spent">{e.spend === null ? 'Nothing' : usd(e.spend)}</td><td className="n">{day(e.createdAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {matches.length > 0 && view === 'board' && (
-            <div className="board scroll-x" tabIndex={0} role="group" aria-label="Board">
-              {GROUPS.flatMap((g) => g.of).map((result) => {
-                const list = matches.filter((e) => e.result === result)
-                return list.length > 0 && (
-                  <section key={result}>
-                    <h2><i className={`dot ${result}`} aria-hidden="true" />{RESULT_TEXT[result]} <span>{list.length}</span></h2>
-                    {list.map((e) => <Link key={e.id} className="card" href={linkTo(e)}><strong>{e.name}</strong><span>{e.headline}</span><span className="quiet">{plural(e.inputs, 'input')}, {day(e.createdAt)}</span>{bullets(e)}</Link>)}
-                  </section>
-                )
-              })}
-            </div>
-          )}
-        </>
-      )}
-    </div>
+      </div>
+    </>
   )
 }

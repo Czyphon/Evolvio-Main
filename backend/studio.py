@@ -1,12 +1,16 @@
+import json
 import os
 import re
+import secrets
+from typing import Literal
 from threading import Event, Thread
 from contextlib import asynccontextmanager
 from fastapi import APIRouter, Depends
 from pydantic import Field, SecretStr
 
-from . import adapters, runner
+from . import adapters, additions, planner, runner, testing, tiers
 from .example import build
+from .graphs import Workflow
 from .spec import Evaluation, Goal, Model, freeze, micros
 from .store import change_key, initialize, now, owner, require, resolve_key, transaction, uid, vault
 
@@ -45,7 +49,7 @@ def validate_key(pid, key):
 
 class Authorization(Model):
     spendCap: float = Field(ge=0, le=3_000_000)
-    callCap: int = Field(ge=1, le=3000)
+    callCap: int = Field(ge=1, le=75000)
 
 
 class Trial(Authorization):
@@ -53,9 +57,77 @@ class Trial(Authorization):
     mappingVersion: int = Field(ge=1)
 
 
+class SavedWorkflow(Model):
+    id: str = Field(pattern=r"^[a-z0-9-]{4,64}$")
+    workflow: Workflow
+    positions: dict[str, dict[str, float]] = Field(default_factory=dict, max_length=80)
+    locked: bool | None = None
+
+
+class WorkflowId(Model):
+    id: str = Field(max_length=64)
+
+
+class Route(Model):
+    first: str
+    then: str | None
+
+
 class Optimize(Model):
     goal: Goal
     save: bool
+    routes: dict[str, Route] | None = Field(default=None, max_length=8)
+
+
+class OneMore(Authorization):
+    providerId: str = Field(min_length=1, max_length=60)
+
+
+class Branch(Model):
+    providerIds: list[str] = Field(min_length=2, max_length=25)
+
+
+class OwnApi(Model):
+    name: str = Field(min_length=1, max_length=60)
+    endpoint: str = Field(min_length=8, max_length=500)
+    auth: Literal["none", "bearer", "header", "query"]
+    authName: str = Field(max_length=60)
+    pricePerCall: float = Field(ge=0, le=1000)
+    billsFailures: bool
+    timeoutMs: int = Field(ge=100, le=30000)
+    mapping: dict[str, str] = Field(max_length=10)
+    workload: str
+    key: SecretStr | None = None
+
+
+class TestCall(Model):
+    provider: OwnApi
+    input: dict[str, str] = Field(max_length=5)
+    fields: list[dict[str, str]] = Field(default_factory=list, max_length=20)
+
+
+def save_workflow(db, user, wid, workflow, positions=None, locked=None):
+    tiers.check_workflow(tiers.limits(db, user), workflow)
+    require(db.get(user, "workflows", wid, True) or len(db.all(user, "workflows")) < 100, "Delete a saved workflow before adding another.")
+    entry = dict(id=wid, updatedAt=now(), workflow=workflow, positions=positions or {}, **({} if locked is None else dict(locked=locked)))
+    db.put(user, "workflows", wid, entry)
+    return entry
+
+
+def create_evaluation(db, user, body, catalog):
+    """Freezes a new evaluation. Nothing is called until someone approves a run."""
+    tiers.check_benchmark(tiers.limits(db, user), len(body.providerIds), len(body.cases), len({row.segment for row in body.cases}))
+    ev, rows = freeze(body, adapters.providers(db, user, catalog))
+    bindings = {p["id"]: db.get(user, "keys", p["id"])["version"] for p in ev["spec"]["providers"] if p["auth"] != "none"}
+    db.put(user, "bindings", ev["id"], bindings)
+    db.put(user, "cases", ev["id"], rows)
+    runner.summary(db, user, ev)
+    return ev
+
+
+def make_plan(db, user, body, catalog):
+    tiers.check_benchmark(tiers.limits(db, user), len(body.providers))
+    return planner.plan(body, *planner.context(db, user, catalog))
 
 
 def studio(catalog):
@@ -65,21 +137,85 @@ def studio(catalog):
     def example(user=Depends(owner)):
         return build(user)
 
+    @router.post("/subscription")
+    def switch_plan(body: tiers.Selection, user=Depends(owner)):
+        with transaction(True) as db:
+            db.put(user, "preferences", "plan", {"tier": body.tier})
+            return tiers.status(db, user)
+
     @router.get("/info")
     def info(user=Depends(owner)):
-        return dict(name="Benchmark Studio", version="1", fake=False, projects=[dict(id="private", name="My workspace")],
-                    limits=dict(inputs=1000, providers=3, segments=5))
+        with transaction() as db:
+            state = tiers.status(db, user)
+            limits = tiers.PLANS[state["tier"]]
+        return dict(name="Built-in service", version="1", fake=False, projects=[dict(id="private", name="My workspace")],
+                    subscription=state, limits={k: limits[k] for k in ("inputs", "providers", "segments")}, ownApis=adapters.own_apis())
 
     @router.get("/providers")
     def providers(user=Depends(owner)):
         with transaction() as db:
             return dict(providers=adapters.providers(db, user, catalog))
 
+    def draft_of(body):
+        require(adapters.own_apis(), "Adding your own API is turned off here. It works where Evolvio runs on your own computer.")
+        draft = body.model_dump(exclude={"key"})
+        adapters.check_own(draft)
+        key = body.key.get_secret_value() if body.key else ""
+        require(draft["auth"] == "none" or not key or re.fullmatch(r"[\x21-\x7e]{4,500}", key), "Use a valid API credential.")
+        return draft, key
+
+    @router.post("/providers")
+    def add_own(body: OwnApi, user=Depends(owner)):
+        draft, key = draft_of(body)
+        with transaction(True) as db:
+            known = adapters.providers(db, user, catalog)
+            require(sum(bool(p.get("own")) for p in known) < tiers.PLANS["pro"]["providers"], "Remove one of your own APIs before adding another.")
+            require(all(p["name"].lower() != draft["name"].lower() for p in known), f"There is already a provider called {draft['name']}.")
+            pid = "own-" + "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(16))
+            db.put(user, "own", pid, draft | dict(id=pid, own=True, apiVersion="", mappingVersion=1, capacity=None))
+            if key and draft["auth"] != "none":
+                change_key(db, user, pid, key)
+            return next(p for p in adapters.providers(db, user, catalog) if p["id"] == pid)
+
+    @router.post("/providers/test-call")
+    def test_own(body: TestCall, user=Depends(owner)):
+        draft, key = draft_of(body.provider)
+        try:
+            inputs = adapters.normalize(draft["workload"], body.input | {k: v for k, v in adapters.sample_input(draft["workload"]).items() if k not in body.input})
+        except ValueError:
+            require(False, "Use a valid YYYY-MM-DD date.")
+        with transaction(True) as db:
+            require(not runner.quota(db, "own", user), "Wait a second before calling again.")
+        p = draft | dict(id="own", own=True)
+        seen = {}
+        def keep(*args):
+            seen["status"], seen["body"] = adapters.fetch(*args)
+            return seen["status"], seen["body"]
+        observed = adapters.observe(p, dict(input=inputs, truth=None), dict(fields=adapters.fields(draft["workload"]), acceptance="checks"), key, keep)
+        text = seen.get("body") or ""
+        # A service can echo a key back, and nothing here may ever show one.
+        for form in ({key, adapters.quote(key, safe="")} if key else ()):
+            text = text.replace(form, "[key]")
+        try:
+            paths = adapters.paths_in(json.loads(text))
+        except (ValueError, RecursionError):
+            paths = []
+        attempt = observed["attempts"][0]
+        return dict(httpStatus=seen.get("status"), result=attempt["result"], latencyMs=round(attempt["latencyMs"]), cost=attempt["cost"], body=text[:4000], paths=paths, values=observed["values"])
+
+    @router.post("/providers/{pid}/remove")
+    def remove_own(pid: str, user=Depends(owner)):
+        with transaction(True) as db:
+            require(db.get(user, "own", pid, True), "Only APIs you added can be removed.", 404)
+            db.sql("DELETE FROM records WHERE tenant=? AND kind IN ('own','keys','settings') AND id=?", user, pid)
+        return {"removed": True}
+
     @router.get("/studio")
     def settings(user=Depends(owner)):
         with transaction() as db:
             return dict(providers=adapters.providers(db, user, catalog), vault=bool(vault()),
                         devWorkspace=user if os.getenv("EVOLVIO_LOCAL_DEV") == "1" else None,
+                        devRoot=str(runner.ROOT) if os.getenv("EVOLVIO_LOCAL_DEV") == "1" else None,
                         workloads=[dict(id=k, name=v[0], lookups=v[1], fields=adapters.fields(k),
                                         examples=[dict(zip(v[1], row)) for row in v[3]], warning=v[4])
                                    for k, v in adapters.GROUPS.items()])
@@ -87,10 +223,11 @@ def studio(catalog):
     @router.post("/providers/{pid}/credential")
     def add_credential(pid: str, body: Credential, user=Depends(owner)):
         """Connect a new source without overwriting existing credentials, prices or mappings."""
-        require(pid in adapters.KEY_NAMES and adapters.enabled(pid), "Choose an enabled API that requires a key.")
         key = body.key.get_secret_value()
         validate_key(pid, key)
         with transaction(True) as db:
+            own = db.get(user, "own", pid, True) if adapters.own_apis() else None
+            require(own["auth"] != "none" if own else pid in adapters.KEY_NAMES and adapters.enabled(pid), "Choose an enabled API that requires a key.")
             previous = db.get(user, "keys", pid, True)
             require(not previous or not previous["ciphertext"], "A key is already saved. Refresh or change it in Providers.", 409)
             change_key(db, user, pid, key)
@@ -98,14 +235,14 @@ def studio(catalog):
 
     @router.post("/providers/{pid}/settings")
     def configure(pid: str, body: Settings, user=Depends(owner)):
-        require(pid in adapters.MAPPINGS and adapters.enabled(pid), "Choose an enabled live adapter.")
         micros(body.pricePerCall)
         with transaction(True) as db:
-            current = next(p for p in adapters.providers(db, user, catalog) if p["id"] == pid)
+            current = next((p for p in adapters.providers(db, user, catalog) if p["id"] == pid), None)
+            require(current, "Choose an enabled live adapter.")
             require(body.mapping.keys() == current["mapping"].keys() and all(
                 re.fullmatch(r"[A-Za-z0-9_. -]{1,100}", v) for v in body.mapping.values()), "Check the response field paths.")
             if body.revoke or body.key:
-                require(pid in adapters.KEY_NAMES, "This API uses no key.")
+                require(current["auth"] != "none", "This API uses no key.")
                 key = "" if body.revoke else body.key.get_secret_value()
                 if not body.revoke:
                     validate_key(pid, key)
@@ -147,12 +284,47 @@ def studio(catalog):
     @router.post("/projects/private/evaluations")
     def create(body: Evaluation, user=Depends(owner)):
         with transaction(True) as db:
-            ev, rows = freeze(body, adapters.providers(db, user, catalog))
-            bindings = {p["id"]: db.get(user, "keys", p["id"])["version"] for p in ev["spec"]["providers"] if p["auth"] != "none"}
-            db.put(user, "bindings", ev["id"], bindings)
-            db.put(user, "cases", ev["id"], rows)
-            runner.summary(db, user, ev)
-        return ev
+            return create_evaluation(db, user, body, catalog)
+
+    @router.post("/plans")
+    def plan(body: planner.Request, user=Depends(owner)):
+        with transaction() as db:
+            return make_plan(db, user, body, catalog)
+
+    @router.get("/workflows")
+    def workflows(user=Depends(owner)):
+        with transaction() as db:
+            return dict(workflows=sorted(db.all(user, "workflows"), key=lambda w: w["updatedAt"], reverse=True))
+
+    @router.post("/workflows/save")
+    def keep_workflow(body: SavedWorkflow, user=Depends(owner)):
+        with transaction(True) as db:
+            return save_workflow(db, user, body.id, body.workflow.plain(), body.positions, body.locked)
+
+    @router.post("/workflows/delete")
+    def delete_workflow(body: WorkflowId, user=Depends(owner)):
+        with transaction(True) as db:
+            db.sql("DELETE FROM records WHERE tenant=? AND kind='workflows' AND id=?", user, body.id)
+        return {"deleted": True}
+
+    @router.post("/tests")
+    def test_workflow(body: testing.Request, user=Depends(owner)):
+        with transaction(True) as db:
+            return testing.start(db, user, body, catalog)
+
+    @router.get("/tests/{tid}")
+    def workflow_test(tid: str, user=Depends(owner)):
+        with transaction() as db:
+            return testing.view(db.get(user, "tests", tid))
+
+    @router.post("/tests/{tid}/stop")
+    def stop_test(tid: str, user=Depends(owner)):
+        with transaction(True) as db:
+            test = db.get(user, "tests", tid)
+            if test["status"] in ("queued", "running"):
+                test["cancel"] = True
+                db.put(user, "tests", tid, test)
+            return testing.view(test)
 
     @router.get("/evaluations/{eid}")
     def evaluation(eid: str, user=Depends(owner)):
@@ -169,6 +341,7 @@ def studio(catalog):
         with transaction(True) as db:
             ev = db.get(user, "evaluations", eid)
             spec = ev["spec"]
+            tiers.check_spec(db, user, spec)
             p = next((p for p in spec["providers"] if p["id"] == pid), None)
             require(p and body.callCap == 1 and micros(body.spendCap) == micros(p["pricePerCall"]),
                     "Approve one call at the frozen price.")
@@ -215,11 +388,20 @@ def studio(catalog):
             run = db.get(user, "runs", rid)
             require(run["status"] == "done", "Complete the benchmark first.")
             ev = db.get(user, "evaluations", run["evaluationId"])
+            if request.save:
+                tiers.check_spec(db, user, ev["spec"])
             request.goal.check([p["id"] for p in ev["spec"]["providers"]])
             rows = runner.evidence(db, user, run)
         policy = dict(id=uid(), evaluationId=ev["id"], runId=rid, createdAt=now(), version=len(ev["policies"])+1,
                       goal=request.goal.model_dump(), validation=None, status="untested")
-        result = runner.analyze("optimize", ev["spec"], rows, policy["goal"], policy if request.save else None)
+        routes = {k: r.model_dump() for k, r in request.routes.items()} if request.routes else None
+        if routes:
+            allowed = set(request.goal.allowed)
+            require(routes.keys() == {s["id"] for s in ev["spec"]["segments"]}, "Choose a route for every segment.")
+            require(all(r["first"] in allowed and (r["then"] is None or (r["then"] in allowed and r["then"] != r["first"] and request.goal.maxCalls == 2)) for r in routes.values()),
+                    "This route uses a provider or a second call the goal doesn’t allow.")
+        result = runner.analyze("optimize", ev["spec"], rows, policy["goal"], policy if request.save else None, routes)
+        require(not (request.save and routes) or result["status"] == "route_found", "This route doesn’t meet the goal, so it can’t be frozen.")
         result.update(runId=rid)
         saved = result.setdefault("policy", None)
         if saved:
@@ -232,6 +414,30 @@ def studio(catalog):
                 ev["result"] = "untested"
                 runner.summary(db, user, ev, run)
         return result
+
+    @router.get("/runs/{rid}/additions")
+    def added(rid: str, user=Depends(owner)):
+        with transaction() as db:
+            found = additions.load(db, user, rid)
+        return additions.answer(found)
+
+    @router.post("/runs/{rid}/additions")
+    def add_to_run(rid: str, body: OneMore, user=Depends(owner)):
+        with transaction(True) as db:
+            return additions.start(db, user, body, catalog, rid)
+
+    @router.post("/benchmarks")
+    def benchmark_alone(body: OneMore, user=Depends(owner)):
+        with transaction(True) as db:
+            return additions.start(db, user, body, catalog)
+
+    @router.post("/runs/{rid}/branch")
+    def branch(rid: str, body: Branch, user=Depends(owner)):
+        with transaction() as db:
+            found = additions.load(db, user, rid)
+            tiers.check_benchmark(tiers.limits(db, user), len(body.providerIds), found["spec"]["inputs"], len(found["spec"]["segments"]))
+            used = bool(db.get(user, "validated", rid, True))
+        return additions.branch(user, found, body.providerIds, used)
 
     @router.get("/policies/{pid}")
     def policy(pid: str, user=Depends(owner)):
@@ -246,6 +452,7 @@ def studio(catalog):
                 return policy
             run = db.get(user, "runs", policy["runId"])
             ev = db.get(user, "evaluations", policy["evaluationId"])
+            tiers.check_spec(db, user, ev["spec"])
             require(ev["spec"]["holdout"], "This evaluation has no holdout.")
             rows = runner.evidence(db, user, run)
         result = runner.analyze("validate", ev["spec"], rows, policy["goal"], policy)

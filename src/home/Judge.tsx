@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { price } from '../format.ts'
 import { Bullet } from '../ui/bits.tsx'
 import { useCalm } from '../ui/measure.ts'
+import { isDark } from '../site/Gradient.tsx'
 import { tilt, useStage } from './motion.ts'
 import type { makeParcels, Pose } from './parcels.ts'
 import type { Lookup, Reply, Sample } from './sample.ts'
@@ -25,7 +26,7 @@ function Parcels({ lookup, open }: { lookup: Lookup; open: boolean }) {
     async (el) => (await import('./parcels.ts')).makeParcels(el, lookup.replies.map((r, slot) => ({ slot, name: r.name, big: price(r.price), small: 'per call', value: r.value, verdict: r.verdict, good: r.good }))),
     ({ seconds, gap, width, height }, parcels) => {
       at.current += ((open ? 2.98 : 0.95) - at.current) * (1 - Math.exp(-gap * 2.6))
-      parcels?.draw({ q: at.current, poses: width <= 860 ? NARROW : WIDE, stacked: false, seconds, width, height, tilt })
+      parcels?.draw({ q: at.current, poses: width <= 860 ? NARROW : WIDE, stacked: false, seconds, width, height, tilt, dark: isDark() })
     },
     true,
   )
@@ -45,9 +46,9 @@ export function Judge({ judge }: Pick<Sample, 'judge'>) {
   const choose = (r: Reply) => { setChosen(r); requestAnimationFrame(() => next.current?.focus({ preventScroll: true })) }
   const said = chosen && outcome(lookup, chosen)
   return (
-    <section className={chosen ? 'judge full alarm' : 'judge full'} id="judge">
+    <section className={chosen ? 'judge alarm' : 'judge'} id="judge">
       {!calm && <Parcels key={turn} lookup={lookup} open={!!chosen} />}
-      <div className="wrap full-grid">
+      <div className="judge-grid">
         <div>
           <h2>Who would you call?</h2>
           <div className="update" aria-live="polite">
@@ -64,9 +65,9 @@ export function Judge({ judge }: Pick<Sample, 'judge'>) {
           </div>
           <div className="actions">
             {chosen ? <>
-              <button ref={next} type="button" className="button primary" onClick={() => { setChosen(undefined); setTurn(last ? 0 : turn + 1) }}>{last ? 'Play again' : 'Next lookup'}</button>
-              <Link className="plain-link" href={`/app/evaluations/crm-enrichment/evidence?input=${lookup.id}`}>See the evidence</Link>
-            </> : lookup.replies.map((r, slot) => <button key={r.id} type="button" className="button" onClick={() => choose(r)}><Bullet slot={slot} />{r.name}</button>)}
+              <button ref={next} type="button" className="button primary large" onClick={() => { setChosen(undefined); setTurn(last ? 0 : turn + 1) }}>{last ? 'Play again' : 'Next lookup'}</button>
+              <Link className="button large" href={`/app/evaluations/crm-enrichment/evidence?input=${lookup.id}`}>See the evidence</Link>
+            </> : lookup.replies.map((r, slot) => <button key={r.id} type="button" className="button large" onClick={() => choose(r)}><Bullet slot={slot} />{r.name}</button>)}
           </div>
         </div>
       </div>

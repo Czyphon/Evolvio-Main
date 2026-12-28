@@ -47,7 +47,7 @@ const providerFields = {
   mapping: z.record(z.string(), z.string()),
 }
 /** `key` goes to the backend once. No response ever contains it. */
-export const ProviderDraft = z.object({ ...providerFields, key: z.string().max(500).optional() })
+export const ProviderDraft = z.object({ ...providerFields, key: z.string().max(500).optional(), /** The kind of data it gives, on a backend that tests more than one. */ workload: z.string().max(60).optional() })
 export type ProviderDraft = z.infer<typeof ProviderDraft>
 
 export const Provider = z.object({
@@ -57,6 +57,8 @@ export const Provider = z.object({
   apiVersion: z.string(),
   mappingVersion: count,
   workload: z.string().optional(),
+  /** Added by a person, so they can take it away again. */
+  own: z.boolean().optional(),
   capacity: count.nullable().optional(),
   credential: z.enum(['set', 'missing', 'not_needed']),
 })
@@ -386,7 +388,11 @@ export const Policy = z.object({
   { path: ['status'], message: 'must match the validation' })
 export type Policy = z.infer<typeof Policy>
 
-export const OptimizeRequest = z.object({ goal: Goal, /** Freeze the result as a new policy version. */ save: z.boolean() })
+export const OptimizeRequest = z.object({
+  goal: Goal, /** Freeze the result as a new policy version. */ save: z.boolean(),
+  /** Segment id to route, chosen by hand. The answer is then about this choice, whatever else is better. */
+  routes: z.record(z.string(), Route).optional(),
+})
 export type OptimizeRequest = z.infer<typeof OptimizeRequest>
 
 export const Optimization = z.object({
@@ -410,6 +416,21 @@ export const Optimization = z.object({
   policy: Policy.nullable(),
 })
 export type Optimization = z.infer<typeof Optimization>
+
+// ---------------------------------------------------------------- Providers benchmarked after the run
+
+/** What is known about a run once more providers have answered the same inputs. The run itself never changes. */
+export const Additions = z.object({
+  /** Finished, in the order they were added. */
+  providers: z.array(Provider),
+  /** The one going on now. */
+  running: Run.nullable(),
+  /** The run's own providers and the added ones, on the same training inputs. Null while the first of them is still running. */
+  benchmark: Benchmark.nullable(),
+  /** Training inputs with every answer. Set-aside ones are never included. */
+  cases: z.array(CaseRecord),
+})
+export type Additions = z.infer<typeof Additions>
 
 // ---------------------------------------------------------------- Evaluation, as a whole
 
@@ -441,13 +462,26 @@ export const Evaluation = z.object({
 })
 export type Evaluation = z.infer<typeof Evaluation>
 
+const TierPlan = z.object({
+  name: z.string(), monthlyUSD: count, providers: count, components: count, connections: count,
+  inputs: count, segments: count, rehearsal: count, testItems: count, agentRequests: count, restricted: z.array(z.string()),
+})
+export type TierPlan = z.infer<typeof TierPlan>
+export const Subscription = z.object({
+  tier: z.enum(['free', 'pro']), plans: z.object({ free: TierPlan, pro: TierPlan }), agentUsed: count, date: z.string(),
+})
+export type Subscription = z.infer<typeof Subscription>
+
 export const Info = z.object({
+  subscription: Subscription.optional(),
   name: z.string(),
   version: z.string(),
   /** True when every provider behind this backend is fake. The site says so on every screen. */
   fake: z.boolean(),
   projects: z.array(z.object({ id, name: z.string() })).min(1),
   limits: z.object({ providers: count, segments: count, inputs: count }),
+  /** Whether people can add an API that isn't in the catalog. */
+  ownApis: z.boolean().optional(),
 })
 export type Info = z.infer<typeof Info>
 
@@ -471,6 +505,13 @@ export interface Backend {
   getCases(runId: string, signal?: AbortSignal): Promise<Cases>
   optimize(runId: string, request: OptimizeRequest, signal?: AbortSignal): Promise<Optimization>
   getPolicy(id: string, signal?: AbortSignal): Promise<Policy>
+  getAdditions(runId: string, signal?: AbortSignal): Promise<Additions>
+  /** Starts paid calls to one more provider, with exactly the inputs a finished run used. */
+  addToRun(runId: string, providerId: string, spendCap: number, callCap?: number): Promise<Run>
+  /** Starts paid calls to one provider on ordinary sample inputs, for a workflow with no run behind it. */
+  benchmarkAlone(providerId: string, spendCap: number, callCap?: number): Promise<Run>
+  /** A new evaluation from answers that were already recorded. Calls nobody. */
+  branch(runId: string, providerIds: string[]): Promise<Evaluation>
   /** Tests a frozen route on the set-aside inputs. */
   validatePolicy(id: string): Promise<Policy>
 }

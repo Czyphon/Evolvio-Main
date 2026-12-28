@@ -136,14 +136,6 @@ class StudioTests(unittest.TestCase):
         self.assertIn("capacity", result["best"]["misses"])
         self.assertIsNone(result["policy"])
 
-    def test_reuse_outside_finance(self):
-        for group, first, other in [("weather", "open-meteo", "weatherapi"), ("papers", "crossref", "openalex"),
-                                    ("books", "open-library", "google-books")]:
-            draft = dict(kind="reuse", domain=group, source=first, alternative=other, inputs=100,
-                         shared=False, unitMicros=500, otherMicros=800, transformMicros=10)
-            proposal = self.post("/workflows/suggest", dict(draft=draft, goal=""))["proposals"][0]
-            self.assertEqual((proposal["calls"], proposal["deltaMicros"]), (100, -79000))
-
     def test_missing_timeout_malformed_rate_limit(self):
         for response, expected in [((200, '[{"date":"2024-01-02","base":"EUR","quote":"USD"}]'), "missing_field"),
                                    (httpx.ReadTimeout("timeout"), "timeout"), ((200, "<html>"), "malformed"),

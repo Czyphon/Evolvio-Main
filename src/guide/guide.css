@@ -1,0 +1,79 @@
+/* The Guided view: one column, one thing to do. */
+.guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; width: 100%; max-width: 45rem; margin-inline: auto; padding: 3.25rem 1.5rem 6rem; font-size: 0.9375rem; }
+.guide.home { gap: 1.1rem; padding-top: max(3rem, 16vh); }
+.guide h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.02em; }
+.guide .lead { max-width: 52ch; margin-top: -0.6rem; color: var(--text-2); font-size: 1rem; }
+.guide:not(.home) .lead { margin-top: -1rem; }
+.guide-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.guide .composer { margin: 0; padding: 0.7rem 0.7rem 0.7rem 1rem; border-radius: var(--r-float); }
+.guide.home .composer { box-shadow: 0 1px 3px light-dark(rgb(14 22 36 / 0.06), rgb(0 0 0 / 0.3)); }
+.guide.home .composer textarea { min-height: 3.4rem; font-size: 1rem; }
+.guide-ideas { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.guide-ideas button { padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--text-2); font-size: 0.875rem; }
+.guide-ideas button:hover { border-color: var(--edge); background: var(--raised); color: var(--text); }
+.guide-working { display: grid; gap: 0.75rem; padding: 0.9rem 1rem; border-radius: var(--r-card); background: var(--raised); }
+.guide-working .steps li { font-size: 0.875rem; }
+.link { padding: 0; border: 0; background: none; color: var(--text); text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 0.2em; }
+.link:hover { text-decoration-color: currentColor; }
+
+/* Components on a wire, lit as far as the work has got. */
+.rail > li { position: relative; padding: 0 0 1.75rem 2.1rem; }
+.rail > li:last-child { padding-bottom: 0; }
+.rail > li > i { position: absolute; left: 0; top: 0.2rem; z-index: 1; display: grid; place-items: center; width: 1.125rem; height: 1.125rem; border: 1.5px solid var(--edge); border-radius: 50%; background: var(--bg); }
+.rail > li > i svg { width: 0.7rem; height: 0.7rem; stroke-width: 3; }
+.rail > li:not(:last-child)::before { content: ''; position: absolute; left: calc(0.5625rem - 0.75px); top: 1.2rem; bottom: -0.3rem; width: 1.5px; background: var(--line); }
+.rail > .done > i { border-color: var(--go); background: var(--go); color: var(--bg); }
+.rail > .done::before { background: var(--go) !important; }
+.rail > .now > i { border-color: var(--go); box-shadow: 0 0 0 4px var(--soft); }
+.rail > .now > i::after { content: ''; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--go); }
+.rail h2 { font-size: 0.9375rem; line-height: 1.55; }
+.rail .later h2 { color: var(--text-3); font-weight: 500; }
+.rail-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; margin-top: 0.3rem; color: var(--text-2); }
+.rail-body strong { color: var(--text); }
+
+.answers { display: flex; flex-wrap: wrap; gap: 0.9rem 1.5rem; margin-top: 0.2rem; }
+.answer { display: grid; align-content: start; gap: 0.3rem; color: var(--text-2); font-size: 0.875rem; }
+.answer input { width: 7.5rem; min-height: 2rem !important; color: var(--text); }
+.answer legend { margin-bottom: 0.3rem; font-weight: 400; }
+.answer .segments { width: fit-content; }
+.services { display: grid; border: 1px solid var(--line); border-radius: var(--r-card); }
+.services li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.85rem; }
+.services li + li { border-top: 1px solid var(--line); }
+.services label { display: flex; align-items: center; gap: 0.75rem; min-width: 0; cursor: pointer; }
+.services label > span { display: grid; min-width: 0; }
+.services small { color: var(--text-3); font-size: 0.8125rem; }
+.services .off strong { color: var(--text-2); font-weight: 500; }
+.ask-key { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.75rem; padding: 0.75rem 0.85rem; border-radius: var(--r-card); background: var(--raised); }
+.ask-key p { flex: 1 1 16rem; }
+.guide .key-form h3 { color: var(--text); }
+
+.meter, .scores i { display: block; height: 0.375rem; border-radius: 99px; background: var(--press); overflow: hidden; }
+.meter b, .scores b { display: block; height: 100%; border-radius: inherit; background: var(--mark); transition: width 400ms var(--ease); }
+.scores { display: grid; gap: 0.35rem; }
+.scores li { display: grid; grid-template-columns: minmax(7rem, 12rem) minmax(3rem, 1fr) auto; align-items: center; gap: 0.9rem; max-width: none; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.scores b { background: var(--text-3); }
+.guide-answer { border: 1px solid var(--line); border-radius: var(--r-float); overflow: hidden; }
+.guide-answer .plans { padding: 1rem 1.1rem; }
+.guide-answer .plans p { margin: -0.3rem 0 0.6rem; }
+.guide-graph { height: 13rem; }
+.guide-graph .graph-tools { display: none; }
+.guide-graph .graph { cursor: default; }
+.guide-answer dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); background: var(--bg); }
+.guide-answer dl > div { padding: 0.75rem 1.1rem; }
+.guide-answer dl > div + div { border-left: 1px solid var(--line); }
+.guide-answer dt { color: var(--text-3); font-size: 0.8125rem; }
+.guide-answer dd { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.inline-check { display: inline-block; margin: 0 0.35rem -0.15rem 0; color: var(--go); stroke-width: 2.5; }
+.guide-questions { display: grid; gap: 1.1rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .guide { padding: 1.5rem 1rem 4rem; }
+  .guide.home { padding-top: 2rem; }
+  .guide h1 { font-size: 1.5rem; }
+  .guide-answer dl { grid-template-columns: minmax(0, 1fr); }
+  .guide-answer dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-block: 0.5rem; }
+  .guide-answer dl > div + div { border-left: 0; border-top: 1px solid var(--line); }
+  .answer .segments { flex-wrap: wrap; }
+  .services li { flex-wrap: wrap; }
+  .scores li { grid-template-columns: minmax(0, 1fr) auto; }
+  .scores i { grid-column: 1 / -1; grid-row: 2; }
+}

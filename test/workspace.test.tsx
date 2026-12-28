@@ -1,62 +1,6 @@
 // @vitest-environment jsdom
-// The real screens on the sample adapter, used the way a person would.
-
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import type { AnchorHTMLAttributes } from 'react'
-import { vi } from 'vitest'
-import { ConnectionScreen } from '../src/workspace/ConnectionScreen.tsx'
-import { EvaluationScreen } from '../src/workspace/EvaluationScreen.tsx'
-import { List } from '../src/workspace/List.tsx'
-import { NewEvaluation } from '../src/workspace/NewEvaluation.tsx'
-import { Providers } from '../src/workspace/Providers.tsx'
-import { Shell } from '../src/workspace/Shell.tsx'
-
-// No stylesheet is loaded here, so working out what is visible is slow and says nothing.
-configure({ defaultHidden: true })
-
-const nav = vi.hoisted(() => {
-  const watching = new Set<() => void>()
-  const state = { url: '/app' }
-  return {
-    state,
-    push: (url: string) => { state.url = url; watching.forEach((f) => f()) },
-    watch: (f: () => void) => { watching.add(f); return () => void watching.delete(f) },
-  }
-})
-vi.mock('next/navigation', async () => {
-  const { useMemo, useSyncExternalStore } = await import('react')
-  const useUrl = () => new URL(useSyncExternalStore(nav.watch, () => nav.state.url), 'http://x')
-  const router = { push: nav.push }
-  return { useRouter: () => router, usePathname: () => useUrl().pathname, useSearchParams: () => { const { search } = useUrl(); return useMemo(() => new URLSearchParams(search), [search]) } }
-})
-vi.mock('next/link', () => ({
-  default: ({ href, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...rest} onClick={(e) => { e.preventDefault(); nav.push(href) }} />,
-}))
-
-const { usePathname } = await import('next/navigation')
-/** The same routes as the app folder. */
-function Site() {
-  const [, , page, id, step] = usePathname().split('/')
-  return <Shell>{page === 'new' ? <NewEvaluation /> : page === 'providers' ? <Providers /> : page === 'connection' ? <ConnectionScreen /> : page === 'evaluations' ? <EvaluationScreen key={id} id={id} step={step} /> : <List />}</Shell>
-}
-const open = (url: string) => { nav.state.url = url; render(<Site />); return userEvent.setup() }
-const soon = { timeout: 10_000 }
-const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
-
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-27T12:00:00Z') })
-  // Missing from jsdom.
-  Element.prototype.scrollIntoView = () => {}
-  HTMLDialogElement.prototype.showModal = function () { this.open = true }
-  vi.stubGlobal('fetch', async (path: string) => {
-    if (path !== '/sample-companies.csv') throw new TypeError('Failed to fetch')
-    return new Response(readFileSync(resolve('public/sample-companies.csv')))
-  })
-})
-afterEach(() => { cleanup(); sessionStorage.clear(); localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals() })
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { later, open, soon } from './site.tsx'
 
 it('goes from a file to a tested route', async () => {
   const user = open('/app/new')
@@ -112,12 +56,14 @@ it('looks at another choice without changing the goal, and claims nothing it has
   await screen.findByRole('button', { name: 'Freeze this route' })
   const trace = () => fireEvent.keyDown(screen.getAllByRole('button', { name: /^Second call to \w+$/ })[0], { key: 'Enter' })
   trace()
-  expect(screen.getByText(/^\d+ fail the checks$/)).toBeTruthy()
+  // How many fail is written on the first call, next to the port they leave by.
+  const fails = () => screen.getAllByText('Fails').filter((row) => row.querySelector('b'))
+  expect(fails().length).toBeGreaterThan(0)
 
   const strip = within(screen.getByRole('list', { name: /^The best choices/ })).getAllByRole('button')
   await user.click(strip.at(-1)!)
   trace()
-  expect(screen.queryByText(/^\d+ fail the checks$/)).toBeNull()
+  expect(fails()).toHaveLength(0)
   expect(screen.queryByRole('button', { name: 'Freeze this route' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Back to the recommended route' }))
   expect(screen.getByRole('button', { name: 'Freeze this route' })).toBeTruthy()
@@ -179,4 +125,11 @@ it('shows an error when a backend is down, never sample data', async () => {
 it('says when an evaluation does not exist', async () => {
   open('/app/evaluations/nope')
   expect(await screen.findByText('This evaluation does not exist.')).toBeTruthy()
+})
+
+it('sends people without the built-in service to where the agent works', async () => {
+  const user = open('/app/agents')
+  expect(await screen.findByText(/Switch to the built-in service on the/)).toBeTruthy()
+  await user.keyboard('{Control>}j{/Control}')
+  expect(await screen.findByRole('button', { name: 'Switch to the built-in service' })).toBeTruthy()
 })

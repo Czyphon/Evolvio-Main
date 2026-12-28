@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import {
-  BackendError, Cases, Evaluation, EvaluationSummary, Info, Optimization, Policy, Provider, Run, TestCall, type Backend,
+  Additions, BackendError, Cases, Evaluation, EvaluationSummary, Info, Optimization, Policy, Provider, Run, TestCall, type Backend,
 } from './contract.ts'
 
 const TIMEOUT_MS = 30_000
@@ -52,5 +52,9 @@ export function createHttpBackend(baseUrl: string): Backend {
     optimize: (id, request, signal) => call(at('runs', id, '/optimize'), Optimization, { ...post(request), signal }),
     getPolicy: (id, signal) => call(at('policies', id), Policy, { signal }),
     validatePolicy: (id) => call(at('policies', id, '/validate'), Policy, post()),
+    getAdditions: (id, signal) => call(at('runs', id, '/additions'), Additions, { signal }),
+    addToRun: (id, providerId, spendCap, callCap) => call(at('runs', id, '/additions'), Run, post({ providerId, spendCap, callCap })),
+    benchmarkAlone: (providerId, spendCap, callCap) => call('/benchmarks', Run, post({ providerId, spendCap, callCap })),
+    branch: (id, providerIds) => call(at('runs', id, '/branch'), Evaluation, post({ providerIds })),
   }
 }

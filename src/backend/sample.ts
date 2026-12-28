@@ -25,5 +25,9 @@ export function createSampleBackend(options: Partial<Options> = {}): Backend {
     optimize: (id, request) => ask((s) => s.optimize(id, request)),
     getPolicy: (id) => ask((s) => s.getPolicy(id)),
     validatePolicy: (id) => ask((s) => s.validatePolicy(id)),
+    getAdditions: (id) => ask((s) => s.getAdditions(id)),
+    addToRun: (id, provider, cap) => ask((s) => s.addToRun(id, provider, cap)),
+    benchmarkAlone: (provider, cap) => ask((s) => s.benchmarkAlone(provider, cap)),
+    branch: (id, providers) => ask((s) => s.branch(id, providers)),
   }
 }

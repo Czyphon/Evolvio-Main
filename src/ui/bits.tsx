@@ -2,12 +2,18 @@ import type { CSSProperties, ReactNode, Ref } from 'react'
 import type { Rate, Result } from '../backend/contract.ts'
 import { num, pct, RESULT_TEXT, share } from '../format.ts'
 
-/** The brand's logo. Its links carry the name, so the picture itself is silent. */
-// eslint-disable-next-line @next/next/no-img-element
-export const Wordmark = ({ dark }: { dark?: boolean }) => <img className="wordmark" src={dark ? '/logo-dark.svg' : '/logo.svg'} width="1364" height="296" alt="" />
+/** The brand's logo. Its links carry the name, so the picture itself is silent. The stylesheet shows the drawing that suits the theme. */
+export const Wordmark = () => (
+  <>
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    <img className="wordmark for-dark" src="/logo.svg" width="1364" height="296" alt="" />
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    <img className="wordmark for-light" src="/logo-dark.svg" width="1364" height="296" alt="" />
+  </>
+)
 
 /** A provider's letter in its color. The letter does the work where color can't. */
-export const LETTERS = ['A', 'B', 'C']
+export const LETTERS = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ')
 export const Bullet = ({ slot }: { slot: number }) => <b className={`bullet line-${slot}`} aria-hidden="true">{LETTERS[slot]}</b>
 export const ProviderName = ({ slot, name }: { slot: number; name: string }) => <span className="provider-name"><Bullet slot={slot} />{name}</span>
 
@@ -22,12 +28,23 @@ export const Block = ({ title, ref, children }: { title: string; ref?: Ref<HTMLD
   <details className="block" ref={ref} open><summary><h2 className="head">{title}</h2></summary><div className="block-body">{children}</div></details>
 )
 
-const LOOK: Record<Result, string> = {
-  holds: 'solid', missed: 'outline', no_route: 'outline', not_enough_data: 'dashed', route_found: 'way', untested: 'way', ready: 'plain', running: 'plain', stopped: 'outline', failed: 'outline',
+/** Drawn differently for each result, so none of them depends on color. */
+const DRAWING: Record<Result, ReactNode> = {
+  ready: <circle cx="8" cy="8" r="6" strokeDasharray="2.4 2.3" />,
+  running: <><circle cx="8" cy="8" r="6" /><path d="M8 8V4.5A3.5 3.5 0 0 1 11.5 8Z" fill="currentColor" stroke="none" /></>,
+  route_found: <><circle cx="8" cy="8" r="6" /><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none" /></>,
+  untested: <><circle cx="8" cy="8" r="6" /><path d="M8 4.2a3.8 3.8 0 0 1 0 7.6Z" fill="currentColor" stroke="none" /></>,
+  holds: <><circle cx="8" cy="8" r="6.7" fill="currentColor" stroke="none" /><path d="m5.2 8.2 2 2 3.7-4.1" stroke="var(--bg)" /></>,
+  missed: <><circle cx="8" cy="8" r="6" /><path d="m5.9 5.9 4.2 4.2m0-4.2-4.2 4.2" /></>,
+  failed: <><circle cx="8" cy="8" r="6" /><path d="M8 4.8v3.6m0 2.3v.1" /></>,
+  no_route: <><circle cx="8" cy="8" r="6" /><path d="M5.3 8h5.4" /></>,
+  not_enough_data: <><circle cx="8" cy="8" r="6" strokeDasharray="1 2.15" /><path d="M5.6 8h.1m2.2 0h.1m2.2 0h.1" /></>,
+  stopped: <><circle cx="8" cy="8" r="6" /><rect x="6" y="6" width="4" height="4" fill="currentColor" stroke="none" /></>,
 }
-export const ResultTag = ({ result }: { result: Result }) => <span className={`tag ${LOOK[result]}`}>{RESULT_TEXT[result]}</span>
+export const StatusIcon = ({ result }: { result: Result }) => <svg className={`status-icon ${result}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{DRAWING[result]}</svg>
+export const ResultTag = ({ result }: { result: Result }) => <span className={`status pill ${result}`}><StatusIcon result={result} />{RESULT_TEXT[result]}</span>
 
-const SQUARES = 20, LINES = ['var(--line-a)', 'var(--line-b)', 'var(--line-c)']
+const SQUARES = 20, LINES = Array.from('abcdefgh', key => `var(--line-${key})`)
 /** Twenty squares for all of the inputs, filled from the left. A part with a slot takes that provider's color. */
 export function Cells({ parts }: { parts: { slot?: number; share: number }[] }) {
   let end = 0
@@ -37,7 +54,7 @@ export function Cells({ parts }: { parts: { slot?: number; share: number }[] }) 
       {Array.from({ length: SQUARES }, (_, n) => {
         const inside = spans.map((s) => ({ slot: s.slot, on: Math.min(n + 1, s.to) - Math.max(n, s.from) })).filter((s) => s.on > 0.002)
         const [first, next] = inside, full = inside.reduce((sum, s) => sum + s.on, 0) > 0.998
-        const style = { '--on': pct(first?.on ?? 0), ...(next && { '--next': next.slot === undefined ? 'var(--pale)' : LINES[next.slot] }) } as CSSProperties
+        const style = { '--on': pct(first?.on ?? 0), ...(next && { '--next': next.slot === undefined ? 'var(--text-3)' : LINES[next.slot % LINES.length] }) } as CSSProperties
         return <i key={n} className={`${next ? 'both' : full ? 'full' : 'part'}${first?.slot === undefined ? '' : ` line-${first.slot}`}`} style={style} />
       })}
     </span>

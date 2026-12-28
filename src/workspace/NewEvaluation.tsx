@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { requestPreview, useStudio, type Workload, type LiveStudy } from './Studio.tsx'
+import { requestPreview, studioCall, useStudio, type Workload, type LiveStudy } from './Studio.tsx'
 import { Check, FileUp, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from 'react'
@@ -9,7 +9,9 @@ import type { FieldRule, NewEvaluation as Request, Provider } from '../backend/c
 import { STANDARD_FIELDS } from '../fields.ts'
 import { num, pct, plural, price, usd } from '../format.ts'
 import { FileError, guessColumns, lookupsIn, MAX_BYTES, readTable, toCases, type Columns, type Table } from '../inputs.ts'
-import { Bullet, Failure, Loading } from '../ui/bits.tsx'
+import { Bullet, Failure, Loading, ProviderName } from '../ui/bits.tsx'
+import { Plan } from './agent.ts'
+import { Bar } from './Bar.tsx'
 import { useAction, useLoad, useProject, useWorkspace } from './hooks.ts'
 import { ProviderForm } from './ProviderForm.tsx'
 import { SourceGraph } from './SourceGraph.tsx'
@@ -31,7 +33,7 @@ function StudioEvaluation() {
 }
 
 function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveStudy; workload?: Workload; onGroup?: (value: string) => void; onKeySaved?: () => void; params?: URLSearchParams }) {
-  const standard = workload?.fields ?? STANDARD_FIELDS
+  const standard = workload?.fields ?? STANDARD_FIELDS, sampling = useAction()
   const compatible = data?.providers.filter(p => p.workload === workload?.id && p.credential !== 'missing') ?? []
   const requested = params?.get('providers')?.split(',') ?? []
   const demo = workload && { name: 'Example inputs', table: { columns: workload.lookups, rows: workload.examples } }
@@ -39,7 +41,7 @@ function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveS
   const { backend, changes, changed, info } = useWorkspace(), project = useProject(), router = useRouter(), { busy, error, act } = useAction()
   const { data: providers, error: loadError, retry } = useLoad(`providers/${changes}`, (b, signal) => b.listProviders(signal))
   const [name, setName] = useState(workload?.name ?? ''), [useCase, setUseCase] = useState(''), [monthly, setMonthly] = useState(params?.get('monthly') || '10000')
-  const [chosen, setChosen] = useState<string[]>(compatible.filter(p => !requested.length || requested.includes(p.id)).slice(0, 3).map(p => p.id))
+  const [chosen, setChosen] = useState<string[]>(compatible.filter(p => !requested.length || requested.includes(p.id)).slice(0, requested.length ? info.limits.providers : Math.min(3, info.limits.providers)).map(p => p.id))
   const [file, setFile] = useState<{ name: string; table: Table } | undefined>(demo), [columns, setColumns] = useState<Columns>()
   const [aside, setAside] = useState(workload ? 0 : 0.3), [splitBy, setSplitBy] = useState<Request['splitBy']>('entity'), [allowed, setAllowed] = useState(false)
   const [rules, setRules] = useState<Rule[]>(() => standard.map((f) => ({ ...f, used: true }))), [verify, setVerify] = useState(true)
@@ -50,6 +52,16 @@ function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveS
   // Listed in the same order everywhere, so a provider keeps its letter and color.
   const picked = (data?.providers ?? providers)?.filter((p) => chosen.includes(p.id)) ?? [], lookups = workload?.lookups ?? [...new Set(picked.flatMap((p) => lookupsIn(p.endpoint)))]
   const lookupKey = lookups.join()
+  /** Enough ordinary public inputs to settle the question, chosen by the planner. */
+  const fullSample = () => sampling.act(async () => {
+    const plan = await studioCall('plans', Plan, { workload: workload!.id, providers: chosen.length >= 2 ? chosen : [], qualityPercent: Math.round(target * 100), monthlyInputs: Math.max(1, Math.round(Number(monthly)) || 1) })
+    if (!plan.request) return
+    setColumns(undefined)
+    setAllowed(false)
+    setAside(Math.round((plan.setAside / plan.inputs) * 20) / 20)
+    setFile({ name: `${num(plan.inputs)} public ${plan.unit}`, table: { columns: workload!.lookups, rows: plan.request.cases.map((c) => c.input) } })
+  })
+  useEffect(() => { if (params?.get('sample') === 'full') fullSample() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!file) return
     const guess = guessColumns(file.table.columns, lookups, standard)
@@ -106,7 +118,7 @@ function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveS
     })
   }
   const part = (n: number, title: string, body: ReactNode) => (
-    <section aria-labelledby={`part-${n}`}>
+    <section aria-labelledby={`part-${n}`} id={`section-${n}`}>
       <h2 className="head" id={`part-${n}`}>{title}{reached(n) && <span className="ticked"><Check aria-hidden />Done</span>}</h2>
       {body}
       {asked && problems[n].length > 0 && <ul className="problem">{problems[n].map((p) => <li key={p}>{p}</li>)}</ul>}
@@ -114,17 +126,18 @@ function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveS
   )
 
   return (
+    <>
+    <Bar title="New evaluation" before={<Link href="/app">Evaluations</Link>} />
     <div className="page">
-      <div className="page-head"><h1>New evaluation</h1>{workload && <Link className="button small" href="/app/assistant">Ask the assistant</Link>}</div>
-      {data && workload && <div className="stack spaced">
-        <label className="form-field">Workload<select value={workload.id} onChange={e => onGroup?.(e.target.value)}>{data.workloads.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+      {data && workload && <div className="stack">
+        <label className="form-field" style={{ maxWidth: '22rem' }}>Kind of data<select value={workload.id} onChange={e => onGroup?.(e.target.value)}>{data.workloads.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
         <SourceGraph providers={data.providers} workload={workload} requested={requested} vault={data.vault}
           picked={picked} onPick={ids => { setChosen(ids); setAllowed(false) }} onKeySaved={onKeySaved}
           total={total} cost={most} max={info.limits.providers} />
-        <p className="hint">{workload.warning} <Link href="/app/providers">Configure keys and prices</Link></p>
+        <p className="hint">{workload.warning} <Link href="/app/providers">Change keys and prices</Link></p>
       </div>}
-      <p>Saving this makes no calls. You see the exact cost next, and nothing runs until you approve it.</p>
-      <form className="form" ref={form} onSubmit={submit} noValidate>
+      <form className="form-layout" ref={form} onSubmit={submit} noValidate>
+      <div className="form">
         {part(0, 'The job', (
           <div className="form-grid">
             <div className="form-field"><label htmlFor="name">Name</label><input id="name" value={name} maxLength={80} placeholder="CRM enrichment" onChange={(e) => setName(e.target.value)} /></div>
@@ -132,11 +145,10 @@ function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveS
             <div className="form-field wide"><label htmlFor="use">What it’s for</label><input id="use" value={useCase} maxLength={300} placeholder={workload ? 'Describe where your application needs this data.' : 'Fill in company details when a sales rep adds an account.'} onChange={(e) => setUseCase(e.target.value)} /></div>
           </div>
         ))}
-        {part(1, 'Providers', workload ? <><p>Toggle provider nodes above to compare two or three APIs. Each receives the same inputs.</p>{picked.map(p => <div key={p.id} className="boxed"><strong>{p.name} · {price(p.pricePerCall)} per call</strong><code className="address">{requestPreview(p, parsed?.cases[0]?.input)}</code>
-        <p className="hint">First request preview · {Object.entries(p.mapping).map(([k,v]) => k + ' ← ' + v).join(' · ')}</p></div>)}</> : <ProviderPicker providers={providers} error={loadError} retry={retry} picked={picked} max={info.limits.providers} onChange={setChosen} onAdded={(p) => { setChosen([...chosen, p.id]); changed() }} />)}
+        {part(1, 'Providers', workload ? <><p>Connect them in the picture above. Each one gets the same inputs. This is the first request it would receive.</p><ul className="rows">{picked.map((p, slot) => <li key={p.id}><div><h3><ProviderName slot={slot} name={p.name} /></h3><code className="address">{requestPreview(p, parsed?.cases[0]?.input)}</code><p className="hint">Reads {Object.entries(p.mapping).map(([k, v]) => `${k} from ${v}`).join(', ')}</p></div><span className="hint">{price(p.pricePerCall)} a call</span></li>)}</ul></> : <ProviderPicker providers={providers} error={loadError} retry={retry} picked={picked} max={info.limits.providers} onChange={setChosen} onAdded={(p) => { setChosen([...chosen, p.id]); changed() }} />)}
         {part(2, 'Inputs', (
           <>
-            <FileChoice workload={workload} name={file?.name} rows={total} onTable={(n, table) => { setColumns(undefined); setAllowed(false); if (workload) setAside(table.rows.length >= 10 ? 0.3 : 0); setFile({ name: n, table }) }} />
+            <FileChoice workload={workload} onSample={workload && fullSample} sampling={sampling.busy} name={file?.name} rows={total} onTable={(n, table) => { setColumns(undefined); setAllowed(false); if (workload) setAside(table.rows.length >= 10 ? 0.3 : 0); setFile({ name: n, table }) }} />
             {file && columns && (
               <>
                 <ColumnChoice standard={standard} table={file.table} columns={columns} lookups={lookups} onChange={setColumns} />
@@ -177,15 +189,19 @@ function Builder({ data, workload, onGroup, onKeySaved, params }: { data?: LiveS
             <p className="quiet">You can try other goals after the run, without paying again.</p>
           </>
         ))}
-        <div className="verdict">
-          <h2 className="head">{total && picked.length ? `Running this will cost at most ${usd(most)}` : 'Nothing to pay yet'}</h2>
-          <p>{total && picked.length ? `${num(total)} inputs, ${plural(picked.length, 'provider')}, one call each. Saving is free, and freezes the rules so results can’t bend them.` : 'Choose providers and inputs to see what a run would cost.'}</p>
-          {asked && !ready && <p role="alert"><strong>{plural(problems.flat().length, 'thing')} above still {problems.flat().length === 1 ? 'needs' : 'need'} an answer.</strong></p>}
+      </div>
+        <aside className="form-side" aria-label="Summary">
+          <ol>{['The job', 'Providers', 'Inputs', 'What counts as usable', 'Goal'].map((title, n) => <li key={title} className={problems[n].length ? undefined : 'done'}><a href={`#section-${n}`}><i aria-hidden="true" />{title}</a></li>)}</ol>
+          <h2>{total && picked.length ? `At most ${usd(most)} to run` : 'Nothing to pay yet'}</h2>
+          <p>{total && picked.length ? `${num(total)} inputs, ${plural(picked.length, 'provider')}, one call each. Saving is free and calls nobody. You approve the run next.` : 'Choose providers and inputs to see what a run would cost.'}</p>
+          {asked && !ready && <p role="alert"><strong>{plural(problems.flat().length, 'thing')} still {problems.flat().length === 1 ? 'needs' : 'need'} an answer.</strong></p>}
           <button className="button primary" disabled={busy}>{busy ? 'Saving' : 'Save evaluation'}</button>
-        </div>
-        {error && <Failure message={error} />}
+          {error && <Failure message={error} />}
+          {sampling.error && <Failure message={sampling.error} />}
+        </aside>
       </form>
     </div>
+    </>
   )
 }
 
@@ -217,7 +233,7 @@ function ProviderPicker({ providers, error, retry, picked, max, onChange, onAdde
       {/* A form can't sit inside another one, so this goes outside the page's form. */}
       {adding && createPortal((
         <dialog ref={dialog} className="form-dialog" aria-label="Add a provider" onClose={() => setAdding(false)}>
-          <h2 className="head">Add a provider</h2>
+          <h2>Add a provider</h2>
           {/* React still passes events up to the page's form, so they stop here. */}
           <div onSubmit={(e) => e.stopPropagation()}><ProviderForm example={providers[0]} onAdded={(p) => { setAdding(false); onAdded(p) }} onCancel={() => setAdding(false)} /></div>
         </dialog>
@@ -226,7 +242,7 @@ function ProviderPicker({ providers, error, retry, picked, max, onChange, onAdde
   )
 }
 
-function FileChoice({ name, rows, onTable, workload }: { workload?: Workload; name?: string; rows: number; onTable: (name: string, table: Table) => void }) {
+function FileChoice({ name, rows, onTable, workload, onSample, sampling }: { workload?: Workload; onSample?: () => void; sampling?: boolean; name?: string; rows: number; onTable: (name: string, table: Table) => void }) {
   const input = useRef<HTMLInputElement>(null), [over, setOver] = useState(false), [error, setError] = useState<string>(), [busy, setBusy] = useState(false)
   const read = async (label: string, from: () => Promise<string>) => {
     setBusy(true)
@@ -236,7 +252,7 @@ function FileChoice({ name, rows, onTable, workload }: { workload?: Workload; na
   }
   const take = (f?: File) => {
     if (!f) return
-    if (f.size > MAX_BYTES) setError('This file is over 5 MB. Bring a sample of up to 1,000 inputs.')
+    if (f.size > MAX_BYTES) setError('This file is over 5 MB. Upload a smaller sample.')
     else read(f.name, () => f.text())
   }
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files[0]) }
@@ -248,7 +264,8 @@ function FileChoice({ name, rows, onTable, workload }: { workload?: Workload; na
         <p>{name ? <><strong>{name}</strong>{plural(rows, 'row')}</> : <><strong>Drop a CSV or JSON file here</strong>One row for each input, taken from real traffic.</>}</p>
         <div className="button-row">
           <button type="button" className="button small" disabled={busy} onClick={() => input.current?.click()}>{name ? 'Choose another' : 'Choose a file'}</button>
-          <button type="button" className="button small" disabled={busy} onClick={() => workload ? onTable('Example inputs', { columns: workload.lookups, rows: workload.examples }) : sample()}>Use the sample file</button>
+          <button type="button" className="button small" disabled={busy} onClick={() => workload ? onTable('Example inputs', { columns: workload.lookups, rows: workload.examples }) : sample()}>{workload ? `Use ${workload.examples.length} examples` : 'Use the sample file'}</button>
+          {onSample && <button type="button" className="button small" disabled={busy || sampling} onClick={onSample}>{sampling ? 'Choosing inputs' : 'Use a full public sample'}</button>}
         </div>
         <input ref={input} type="file" hidden accept=".csv,.json,text/csv,application/json" aria-label="File of inputs" onChange={(e) => { take(e.target.files?.[0]); e.target.value = '' }} />
       </div>

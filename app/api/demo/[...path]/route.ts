@@ -2,12 +2,10 @@ const routes = new Map([
   ['GET health', '/health'],
   ['GET catalog', '/catalog'],
   ['POST example', '/example'],
-  ['POST workflows/simulate', '/workflows/simulate'],
-  ['POST workflows/suggest', '/workflows/suggest'],
 ])
 const maxBytes = 5_000_000
-const getPath = /^(info|studio|providers|projects\/private\/evaluations|evaluations\/[a-f0-9]{32}|runs\/[a-f0-9]{32}(\/cases)?|policies\/[a-f0-9]{32})$/
-const postPath = /^(assistant|workspace\/clear|providers\/[a-z-]+\/(settings|trial|credential)|projects\/private\/evaluations|evaluations\/[a-f0-9]{32}\/(runs|preview\/[a-z-]+)|runs\/[a-f0-9]{32}\/(cancel|optimize)|policies\/[a-f0-9]{32}\/validate)$/
+const getPath = /^(info|studio|providers|workflows|projects\/private\/evaluations|evaluations\/[a-f0-9]{32}|runs\/[a-f0-9]{32}(\/(cases|additions))?|policies\/[a-f0-9]{32}|tests\/[a-f0-9]{32}|agent)$/
+const postPath = /^(subscription|assistant(\/stream)?|plans|tests|tests\/[a-f0-9]{32}\/stop|benchmarks|providers|providers\/test-call|workflows\/(save|delete)|workspace\/clear|providers\/[a-z-]+\/(settings|trial|credential|remove)|projects\/private\/evaluations|evaluations\/[a-f0-9]{32}\/(runs|preview\/[a-z-]+)|runs\/[a-f0-9]{32}\/(cancel|optimize|additions|branch)|policies\/[a-f0-9]{32}\/validate)$/
 
 async function readBody(request: Request) {
   const reader = request.body?.getReader()
@@ -55,12 +53,13 @@ async function forward(request: Request, { params }: { params: Promise<{ path: s
       body,
       redirect: 'error',
       cache: 'no-store',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(pathname === 'assistant' ? 48_000 : 28_000)]),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(pathname.startsWith('assistant') ? 48_000 : 28_000)]),
     })
     const session = response.headers.get('set-cookie')
     return new Response(response.body, {
       status: response.status,
-      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(session && { 'Set-Cookie': session }) },
+      // no-transform keeps compression from holding back the agent's steps.
+      headers: { 'Content-Type': response.headers.get('content-type') ?? 'application/json', 'Cache-Control': 'no-store, no-transform', ...(session && { 'Set-Cookie': session }) },
     })
   } catch {
     return Response.json({ error: 'The Python workflow service is unavailable.' }, { status: 503 })

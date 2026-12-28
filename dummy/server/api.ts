@@ -7,6 +7,7 @@ import type { Service } from '../service.ts'
 
 const MAX_BODY = 5_000_000
 const StartRun = z.object({ spendCap: z.number().positive() })
+const StartOne = z.object({ providerId: z.string().min(1), spendCap: z.number().nonnegative() })
 
 async function readJson(req: IncomingMessage) {
   const parts: Buffer[] = []
@@ -37,6 +38,10 @@ const routesFor = (s: Service): [method: string, pattern: RegExp, handler: Handl
   ['GET', /^\/runs\/([^/]+)\/cases$/, (id) => s.getCases(id)],
   ['POST', /^\/runs\/([^/]+)\/optimize$/, (id, body) => s.optimize(id, OptimizeRequest.parse(body))],
   ['GET', /^\/policies\/([^/]+)$/, (id) => s.getPolicy(id)],
+  ['GET', /^\/runs\/([^/]+)\/additions$/, (id) => s.getAdditions(id)],
+  ['POST', /^\/runs\/([^/]+)\/additions$/, (id, body) => { const { providerId, spendCap } = StartOne.parse(body); return s.addToRun(id, providerId, spendCap) }],
+  ['POST', /^\/runs\/([^/]+)\/branch$/, (id, body) => s.branch(id, z.object({ providerIds: z.array(z.string()) }).parse(body).providerIds)],
+  ['POST', /^\/benchmarks$/, (_, body) => { const { providerId, spendCap } = StartOne.parse(body); return s.benchmarkAlone(providerId, spendCap) }],
   ['POST', /^\/policies\/([^/]+)\/validate$/, (id) => s.validatePolicy(id)],
 ]
 

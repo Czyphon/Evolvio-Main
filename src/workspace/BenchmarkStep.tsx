@@ -32,8 +32,8 @@ function Running({ run, spec, reload }: { run: Run; spec: Spec; reload: () => vo
   const { backend, changed } = useWorkspace(), { busy, error, act } = useAction()
   const { progress } = run
   return (
-    <div role="group" aria-label="Progress">
-      <h2 className="head">{run.status === 'queued' ? 'Waiting to start' : 'Calling every provider with the same inputs'}</h2>
+    <div className="stack" role="group" aria-label="Progress">
+      <h2>{run.status === 'queued' ? 'Waiting to start' : 'Calling every provider with the same inputs'}</h2>
       <p className="quiet">You can leave this page. The run keeps going.</p>
       <p className="sr-only" role="status">{pct(progress.callsDone / Math.max(1, progress.callsTotal), 0)} finished</p>
       <dl className="plate">

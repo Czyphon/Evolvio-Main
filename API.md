@@ -38,6 +38,10 @@ A `Rate` is always a count, what it is out of, and a 95% interval for the share:
 | `POST /runs/{id}/optimize` | `OptimizeRequest` | `Optimization` |
 | `GET /policies/{id}` | | `Policy` |
 | `POST /policies/{id}/validate` | | `Policy` |
+| `GET /runs/{id}/additions` | | `Additions` |
+| `POST /runs/{id}/additions` | `{ "providerId": "…", "spendCap": 5 }` | `Run` |
+| `POST /runs/{id}/branch` | `{ "providerIds": ["…", "…"] }` | `Evaluation` |
+| `POST /benchmarks` | `{ "providerId": "…", "spendCap": 5 }` | `Run` |
 
 The six the brief names are here under the same paths. The rest are what the screens need around them.
 
@@ -46,6 +50,8 @@ The six the brief names are here under the same paths. The rest are what the scr
 The first request the site makes. The site uses the first project in the list, and enforces the limits before sending anything.
 
 `fake` must be `false` as soon as any provider behind the backend is real. When it is `true`, every screen says the results are made up.
+
+The built-in demo includes an optional `subscription` in `Info`. It contains the active `tier`, the two `plans`, the UTC `date` and `agentUsed`. `POST /subscription` with `{"tier":"pro"}` or `{"tier":"free"}` returns the updated subscription and preserves daily usage. This demo toggle never charges a payment method. See [plan limits](README.md#try-free-and-pro).
 
 ### Providers
 
@@ -98,6 +104,7 @@ Works on recorded answers and makes no calls, so it can be asked again with any 
 - `best` and `segments` are always there. With `no_route` they describe the closest choice, and `nearest` lists single changes that would make the goal reachable.
 - Use `not_enough_data` when a segment is too small. The dummy needs 30 inputs in each.
 - Time for a pair is measured per input, both calls together. Don't add up two providers' 95th percentiles.
+- `routes` holds a route for every segment, chosen by hand. Work everything out for that one instead. Refuse to save it when it misses the goal.
 - With `save: true`, freeze the route as a new policy version and return it. Saving the same route again returns the same policy. Refuse when no route was found.
 
 ### Policies
@@ -113,6 +120,17 @@ A policy never changes once it is frozen, except that testing it fills in `valid
 `reasons` are shown as they are, most important first. `comparisons` set the route against the best single provider and the best fallback used everywhere, on the same inputs, with paired intervals.
 
 `document` is what the customer downloads and deploys. The backend never switches any traffic.
+
+### Providers added after a run
+
+These let people try another provider without running everything again. A backend can leave them out. If `GET /runs/{id}/additions` answers 404, the site hides them, and wiring by hand still works.
+
+- `POST /runs/{id}/additions` benchmarks one more provider on exactly the inputs a finished run used, set-aside ones included. It is a `Run` of its own, with its own cap, and can be watched and cancelled like any other. Leave it out of the list of evaluations. The finished run must not change.
+- `GET /runs/{id}/additions` puts the run and its finished additions together. `benchmark` covers all of them on the same training inputs. `cases` never includes a set-aside input.
+- `POST /runs/{id}/branch` makes a new evaluation from recorded answers, without calls. Set-aside inputs stay set aside and withheld. If they have already been used for a test, they can't be a fair one again, so count them as training and set nothing aside.
+- `POST /benchmarks` does one provider by itself, on inputs the backend chooses, for a workflow that has no run behind it.
+
+`ownApis` in `Info` says whether `POST /providers` is open to people.
 
 ## Before real providers are connected
 

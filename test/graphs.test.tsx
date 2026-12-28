@@ -1,55 +1,81 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { vi } from 'vitest'
-import { WorkflowCanvas, useGraphLayout } from '../src/workflow/WorkflowCanvas.tsx'
-import { connections } from '../src/workflow/connections.ts'
-import type { Estimate, BenchmarkDraft } from '../src/workflow/contract.ts'
+import type { End, GraphEdge, GraphNode, Point } from '../src/graph/arrange.ts'
+import { DRAG_TYPE, Graph, type Picked } from '../src/graph/Graph.tsx'
 
-const nodes: Estimate['nodes'] = [
-  { id: 'rollup', label: 'Derive prices', kind: 'transform', row: 1, column: 0, detail: 'From ticks', active: true },
-  { id: 'daily', label: 'Daily prices', kind: 'output', row: 1, column: 2, detail: 'Closing price', active: true },
+const nodes: GraphNode[] = [
+  { id: 'in', kind: 'input', title: 'Symbols', icon: null, outputs: [{ id: 'items' }] },
+  { id: 'api', kind: 'source', title: 'Prices API', icon: null, inputs: [{ id: 'in' }], outputs: [{ id: 'pass', label: 'Passes', value: '8' }, { id: 'fail', label: 'Fails', value: '2' }] },
+  { id: 'out', kind: 'output', title: 'Daily prices', icon: null, inputs: [{ id: 'in' }] },
 ]
-const estimate = { nodes, edges: [{ source: 'rollup', target: 'daily', label: '' }] }
-function Canvas({ connect }: { connect: (from: string, to: string) => void }) {
-  const layout = useGraphLayout('test')
-  return <WorkflowCanvas estimate={estimate} layout={layout} hint="Connect"
-    targets={id => id === 'rollup' ? ['daily'] : []} onConnect={connect} />
+const wired: GraphEdge[] = [{ id: 'a', from: 'in', out: 'items', to: 'api', in: 'in' }]
+const spies = () => ({ onConnect: vi.fn<(a: End, b: End) => void>(), onRemove: vi.fn<(p: Picked) => void>(), onAdd: vi.fn<(what: string, at: Point) => void>() })
+function Editor({ onConnect, onRemove, onAdd, refuse }: ReturnType<typeof spies> & { refuse?: (a: End, b: End) => string | undefined }) {
+  const [positions, setPositions] = useState<Record<string, Point>>({}), [picked, pick] = useState<Picked>()
+  return <Graph label="A workflow" nodes={nodes} edges={wired} positions={positions} onMove={(id, to) => setPositions({ ...positions, [id]: to })} onTidy={() => setPositions({})} picked={picked} onPick={pick} refuse={refuse} onConnect={onConnect} onRemove={onRemove} onAdd={onAdd} />
 }
-afterEach(() => { cleanup(); sessionStorage.clear() })
+const card = (name: string) => screen.getByText(name).closest('article')!
+// jsdom only knows pointers it made itself.
+beforeEach(() => { Element.prototype.setPointerCapture = () => {} })
+afterEach(cleanup)
 
-it('keeps layout movement separate from wiring and restores it across visits', () => {
-  const connect = vi.fn()
-  const view = render(<Canvas connect={connect} />)
-  const card = () => screen.getByText('Derive prices').closest('article')!
-  const start = card().style.left
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Move Derive prices' }), { key: 'ArrowRight' })
-  const moved = card().style.left
-  expect(moved).not.toBe(start)
-  view.unmount()
-  render(<Canvas connect={connect} />)
-  expect(card().style.left).toBe(moved)
-  fireEvent.click(screen.getByText('Reset layout'))
-  expect(card().style.left).toBe(start)
-  expect(connect).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Connect from Derive prices' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Connect to Daily prices' }))
-  expect(connect).toHaveBeenCalledWith('rollup', 'daily')
+it('moves components with the keyboard, and tidies them again', async () => {
+  const s = spies(), user = userEvent.setup()
+  render(<Editor {...s} />)
+  const start = card('Prices API').style.left
+  screen.getByRole('button', { name: 'Prices API' }).focus()
+  await user.keyboard('{ArrowRight}{Shift>}{ArrowDown}{/Shift}')
+  expect(parseInt(card('Prices API').style.left)).toBe(parseInt(start) + 8)
+  await user.click(screen.getByRole('button', { name: 'Tidy up' }))
+  expect(card('Prices API').style.left).toBe(start)
+  expect(s.onConnect).not.toHaveBeenCalled()
 })
 
-it('offers only compatible intervals and connects the shared five-minute source', () => {
-  const choices = connections({ kind: 'equity', five: true, thirty: 'native', daily: 'native',
-    symbols: 10, sessions: 20, unitMicros: 10, fiveProvider: 'alpaca', thirtyProvider: 'alpaca', dailyProvider: 'google-finance' })
-  expect(Object.keys(choices['daily-api'])).toEqual(['daily'])
-  expect(choices.rollup.daily).toMatchObject({ daily: 'rollup', thirty: 'native' })
-  expect(choices['five-api'].thirty).toMatchObject({ daily: 'native', thirty: 'rollup' })
+it('connects from a named port, and only offers ports that fit', async () => {
+  const s = spies(), user = userEvent.setup(), refuse = (_: End, to: End) => (to.node === 'out' ? undefined : 'Items have to go through a source first.')
+  render(<Editor {...s} refuse={refuse} />)
+  screen.getByRole('button', { name: 'Connect from Prices API, fails' }).focus()
+  await user.keyboard('{Enter}')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Connect to Prices API' }).disabled).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'Connect to Daily prices' }))
+  expect(s.onConnect).toHaveBeenCalledExactlyOnceWith({ node: 'api', port: 'fail' }, { node: 'out', port: 'in' })
+  // Escape gives up without connecting.
+  screen.getByRole('button', { name: 'Connect from Symbols' }).focus()
+  await user.keyboard('{Enter}{Escape}')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Connect to Daily prices' }).disabled).toBe(true)
 })
 
-it('only allows fallback wiring backed by a measured recovery pair', () => {
-  const draft: BenchmarkDraft = { kind: 'benchmark', runId: 'id', inputs: 100, sampleSize: 10,
-    providers: ['first','second','third'].map(id => ({ id, name:id, passed:8, usable:8, calls:10, spendMicros:0 })),
-    recovery: [{first:'first', then:'second', usable:1}], primary:'first', fallback:null }
-  const choices = connections(draft)
-  expect(choices['api-1'].output).toMatchObject({ primary: 'first', fallback: 'second' })
-  expect(choices['api-2'].output).toBeUndefined()
-  expect(choices['api-2'].check).toMatchObject({ primary: 'third', fallback: null })
+it('selects and removes a connection like any other part', async () => {
+  const s = spies(), user = userEvent.setup()
+  render(<Editor {...s} />)
+  await user.click(screen.getByRole('button', { name: 'Connection from Symbols to Prices API' }))
+  await user.click(screen.getByRole('button', { name: 'Remove the connection from Symbols to Prices API' }))
+  expect(s.onRemove).toHaveBeenLastCalledWith({ edge: 'a' })
+  screen.getByRole('button', { name: 'Daily prices' }).focus()
+  await user.keyboard('{Enter}{Delete}')
+  expect(s.onRemove).toHaveBeenLastCalledWith({ node: 'out' })
+})
+
+it('drags a wire from port to port', () => {
+  const s = spies()
+  render(<Editor {...s} />)
+  const graph = screen.getByRole('group', { name: 'A workflow' }), scale = Number(/scale\(([\d.]+)\)/.exec(graph.querySelector<HTMLElement>('.graph-plane')!.style.transform)![1])
+  const [x, y] = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(graph.querySelector<HTMLElement>('.graph-plane')!.style.transform)!.slice(1).map(Number), out = card('Daily prices')
+  const at = { clientX: x + (parseInt(out.style.left) + 6) * scale, clientY: y + (parseInt(out.style.top) + 27) * scale }
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Connect from Prices API, passes' }), { button: 0, clientX: 0, clientY: 0 })
+  fireEvent.pointerMove(graph, at)
+  expect(screen.getByText('Connect to Daily prices')).toBeTruthy()
+  fireEvent.pointerUp(graph, at)
+  expect(s.onConnect).toHaveBeenCalledExactlyOnceWith({ node: 'api', port: 'pass' }, { node: 'out', port: 'in' })
+})
+
+it('takes a component dropped from a palette', () => {
+  const s = spies()
+  render(<Editor {...s} />)
+  const data = { types: [DRAG_TYPE], getData: () => 'new part' }
+  fireEvent.drop(screen.getByRole('group', { name: 'A workflow' }), { dataTransfer: data, clientX: 300, clientY: 200 })
+  expect(s.onAdd).toHaveBeenCalledWith('new part', expect.objectContaining({ x: expect.any(Number) }), expect.objectContaining({ in: { x: 0, y: 0 } }))
 })

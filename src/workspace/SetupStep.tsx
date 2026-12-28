@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation'
 import { useState, type FormEvent } from 'react'
 import type { FieldRule, Goal, Spec } from '../backend/contract.ts'
-import { ms, num, pct, plural, price, usd } from '../format.ts'
+import { ms, num, OUTCOME_TEXT, pct, plural, price, usd } from '../format.ts'
 import { Block, Failure, ProviderName } from '../ui/bits.tsx'
 import { useAction, useWorkspace, type Followed } from './hooks.ts'
 import { Observation, type Provider } from '../backend/contract.ts'
@@ -25,8 +25,8 @@ export function SetupStep({ evaluation, run, reload }: Followed) {
     <>
       {canRun && <Authorize evaluation={evaluation} run={run} reload={reload} />}
       {!run && connection.kind === 'studio' && <Block title="Test an input">
-        <p>Optional one-call preview for each provider using the first training input. This has a separate spending limit and stays out of the benchmark.</p>
-        <p className="hint">{Object.entries(spec.preview[0].input).map(([k,v]) => k + ' = ' + v).join(' · ')}</p>
+        <p>Optional. Try the first input on one provider before you approve the whole run. It is charged on its own and stays out of the results.</p>
+        <p className="hint">{Object.entries(spec.preview[0].input).map(([k, v]) => `${k}: ${v}`).join(', ')}</p>
         {spec.providers.map(p => <Preview key={p.id} id={evaluation.id} provider={p} />)}
         {spec.preview[0].input.word && <Attribution word={spec.preview[0].input.word} />}
       </Block>}
@@ -72,9 +72,9 @@ function Preview({ id, provider }: { id: string; provider: Provider }) {
     <button className="button small" type="button" disabled={busy || !!result}
       onClick={() => act(async () => setResult(await studioCall(`evaluations/${id}/preview/${provider.id}`, Observation,
         { spendCap: provider.pricePerCall, callCap: 1 })))}>
-      {busy ? 'Checking' : 'Approve one call'} · {provider.name} · ${provider.pricePerCall}
+      {busy ? 'Calling' : `Call ${provider.name} once for ${price(provider.pricePerCall)}`}
     </button>
-    {result && <p>{result.outcome.replaceAll('_',' ')} · {ms(result.latencyMs)} · {Object.entries(result.values).map(([key, value]) => key + ' = ' + (value ?? 'missing')).join(' · ')}</p>}
+    {result && <p>{OUTCOME_TEXT[result.outcome]} in {ms(result.latencyMs)}. {Object.entries(result.values).map(([key, value]) => `${key}: ${value ?? 'missing'}`).join(', ')}</p>}
     {error && <Failure message={error} />}
   </div>
 }

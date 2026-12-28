@@ -1,6 +1,6 @@
 'use client'
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { BackendError, isActive, type Backend, type Connection, type Evaluation, type Info, type Run } from '../backend/index.ts'
+import { BackendError, isActive, type Additions, type Backend, type Connection, type Evaluation, type Info, type Run } from '../backend/index.ts'
 
 export interface Workspace {
   backend: Backend
@@ -91,4 +91,37 @@ export function useAction() {
     setBusy(false)
   }, [])
   return { busy, error, act }
+}
+
+export type Added = Additions & { /** The backend can't benchmark more providers on this run. */ fixed?: boolean }
+/** A run together with whatever has been benchmarked on its inputs since, followed while another one is going. */
+export function useAdditions(runId: string | undefined) {
+  const { backend } = useWorkspace(), [stamp, setStamp] = useState(0), [running, setRunning] = useState<Run | null>(null), [last, setLast] = useState<{ runId?: string; data?: Added }>({})
+  const { data, error } = useLoad(`additions/${runId}/${stamp}`, async (b, signal): Promise<Added | undefined> => {
+    if (!runId) return
+    try { return await b.getAdditions(runId, signal) } catch (e) {
+      // Older backends don't know about this. Wiring by hand still works on what the run recorded.
+      if (!(e instanceof BackendError) || e.code !== 'not_found') throw e
+      return { fixed: true, providers: [], running: null, benchmark: (await b.getRun(runId, signal)).benchmark, cases: (await b.getCases(runId, signal)).cases.filter((c) => c.split === 'training') }
+    }
+  })
+  const reload = useCallback(() => setStamp((n) => n + 1), [])
+  useEffect(() => { if (data) { setLast({ runId, data }); setRunning(data.running) } }, [data, runId])
+  const active = running?.id
+  useEffect(() => {
+    if (!active) return
+    let stop = false, timer: ReturnType<typeof setTimeout>
+    const poll = async () => {
+      try {
+        const next = await backend.getRun(active)
+        if (stop) return
+        setRunning(next)
+        if (!isActive(next.status)) return reload()
+      } catch { /* The next try may work. */ }
+      if (!stop) timer = setTimeout(poll, POLL_MS)
+    }
+    timer = setTimeout(poll, POLL_MS)
+    return () => { stop = true; clearTimeout(timer) }
+  }, [backend, active, reload])
+  return { data: last.runId === runId ? last.data : undefined, running: running && isActive(running.status) ? running : null, ended: running && !isActive(running.status) ? running : null, error, reload, follow: setRunning }
 }

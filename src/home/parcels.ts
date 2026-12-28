@@ -5,7 +5,7 @@ import { ease } from './motion.ts'
 export interface Parcel { slot: number; name: string; big: string; small: string; value: string; verdict: string; good: boolean }
 /** Where the row stands. x and y are shares of the screen from its middle, `wide` is how much of its width the row takes. */
 export interface Pose { x: number; y: number; wide: number; turn: number; tip: number }
-export interface View { q: number; poses: Pose[]; stacked: boolean; seconds: number; width: number; height: number; tilt: { x: number; y: number } }
+export interface View { q: number; poses: Pose[]; stacked: boolean; seconds: number; width: number; height: number; tilt: { x: number; y: number }; /** Light is added on a dark page and painted on a light one. */ dark?: boolean }
 
 const W = 1.5, H = 1.2, D = 1.25, T = 0.04, GAP = 1.74, ROW = GAP * 2 + W
 /** The provider colors, the same as --line-a, --line-b and --line-c. */
@@ -37,11 +37,11 @@ const card = () => picture(512, 512, (c) => {
 
 /** The page's own typefaces, ready to draw with. */
 async function typefaces() {
-  const style = getComputedStyle(document.documentElement), head = style.getPropertyValue('--font-head'), text = style.getPropertyValue('--font-text')
-  await Promise.all([document.fonts.load(`750 40px ${head}`), document.fonts.load(`600 40px ${text}`)])
+  const text = getComputedStyle(document.documentElement).getPropertyValue('--font-text') || 'Arial'
+  await Promise.all([700, 600, 500].map((weight) => document.fonts.load(`${weight} 40px ${text}`)))
   return (c: CanvasRenderingContext2D, weight: number, size: number, wide = false) => {
     c.fontStretch = wide ? 'expanded' : 'normal'
-    c.font = `${weight} ${size}px ${wide ? head : text}, Arial, sans-serif`
+    c.font = `${Math.min(700, weight)} ${size}px ${text}, Arial, sans-serif`
   }
 }
 type Setter = Awaited<ReturnType<typeof typefaces>>
@@ -73,8 +73,8 @@ export async function makeParcels(canvas: HTMLCanvasElement, parcels: Parcel[]) 
   renderer.shadowMap.type = THREE.PCFShadowMap
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, 1, 40)
   camera.position.z = 10
-  scene.add(new THREE.HemisphereLight('#c9dcee', '#16212e', 1.5))
-  const key = new THREE.DirectionalLight('#f4fbff', 3), rim = new THREE.DirectionalLight('#8fc4d8', 1.6)
+  scene.add(new THREE.HemisphereLight('#d6e6f4', '#1a2a3b', 1.25))
+  const key = new THREE.DirectionalLight('#fff6ea', 2.5), rim = new THREE.DirectionalLight('#5fd6e8', 2.4)
   key.castShadow = true
   key.shadow.mapSize.set(2048, 1024)
   key.shadow.radius = 5
@@ -91,8 +91,16 @@ export async function makeParcels(canvas: HTMLCanvasElement, parcels: Parcel[]) 
     mesh.castShadow = mesh.receiveShadow = true
     parent.add(mesh)
   }
+  const glow = picture(64, 256, (c) => {
+    const up = c.createLinearGradient(0, 256, 0, 0), across = c.createLinearGradient(0, 0, 64, 0)
+    for (const [stop, alpha] of [[0, 0.55], [0.3, 0.34], [1, 0]]) up.addColorStop(stop, `rgb(255 255 255 / ${alpha})`)
+    c.fillStyle = up; c.fillRect(0, 0, 64, 256)
+    // Soft at the sides, so the planes don't show an edge.
+    for (const [stop, alpha] of [[0, 1], [0.3, 0.15], [0.5, 0], [0.7, 0.15], [1, 1]]) across.addColorStop(stop, `rgb(0 0 0 / ${alpha})`)
+    c.globalCompositeOperation = 'destination-out'; c.fillStyle = across; c.fillRect(0, 0, 64, 256)
+  })
   const boxes = parcels.map((p, n) => {
-    const box = new THREE.Group(), tape = new THREE.MeshStandardMaterial({ color: COLORS[p.slot], roughness: 0.42 })
+    const box = new THREE.Group(), tape = new THREE.MeshStandardMaterial({ color: COLORS[p.slot], roughness: 0.3 })
     box.position.x = (n - 1) * GAP
     row.add(box)
     slab(W, T, D, 0, -H / 2, 0, outside, box)
@@ -122,18 +130,49 @@ export async function makeParcels(canvas: HTMLCanvasElement, parcels: Parcel[]) 
     box.add(inside)
     const note = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 0.98), new THREE.MeshBasicMaterial({ map: slip(p, set), transparent: true, toneMapped: false }))
     scene.add(note)
-    return { box, inner, outer, inside, note, bright: p.good ? 22 : 7 }
+    const shaft = [0, Math.PI / 2].map((turn) => {
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.6), new THREE.MeshBasicMaterial({ map: glow, color: p.good ? '#2af5d6' : '#8fa4c4', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }))
+      beam.position.y = H / 2 + 1.05
+      beam.rotation.y = turn
+      box.add(beam)
+      return beam.material
+    })
+    return { box, inner, outer, inside, note, shaft, bright: p.good ? 11 : 2.5, glow: p.good ? 0.85 : 0.1 }
   })
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(18, 14), new THREE.ShadowMaterial({ opacity: 0.42 }))
+
+  // The same question goes down a wire to each parcel. One wire comes out, from the parcel that was right.
+  const good = Math.max(0, parcels.findIndex((p) => p.good)), v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
+  const wire = (points: THREE.Vector3[], color: string) => {
+    const curve = new THREE.CatmullRomCurve3(points), geometry = new THREE.TubeGeometry(curve, 90, 0.017, 8), material = new THREE.MeshBasicMaterial({ color, transparent: true, toneMapped: false })
+    row.add(new THREE.Mesh(geometry, material))
+    return { curve, geometry, material, whole: geometry.index!.count }
+  }
+  const into = parcels.map((_, n) => { const x = (n - 1) * GAP; return wire([v(0, 2.7, -0.5), v(x * 0.35, 2.15, -0.3), v(x * 0.94, 1.5, -0.05), v(x, H / 2 + 0.06, 0)], '#7fd9ce') })
+  const gx = (good - 1) * GAP, out = wire([v(gx, -H / 2 + 0.05, D / 2 + 0.05), v(gx * 0.96, -H / 2 - 0.22, D / 2 + 0.6), v(gx * 0.55, -1.7, D / 2 + 1.1), v(0, -3.6, D / 2 + 1)], '#19e6c8')
+  // Where the question starts: a port, like every other place a wire begins.
+  const port = new THREE.Group(), lit = new THREE.MeshBasicMaterial({ color: '#19e6c8', transparent: true, toneMapped: false })
+  port.add(new THREE.Mesh(new THREE.SphereGeometry(0.075, 24, 16), lit), new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 10, 48), lit))
+  port.position.set(0, 2.7, -0.5)
+  row.add(port)
+  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 16, 12), new THREE.MeshBasicMaterial({ color: '#c9fff5', toneMapped: false, transparent: true }), into.length * 2 + 4), spot = new THREE.Object3D()
+  beads.frustumCulled = false
+  row.add(beads)
+  const shade = new THREE.ShadowMaterial({ opacity: 0.42 }), floor = new THREE.Mesh(new THREE.PlaneGeometry(18, 14), shade)
   floor.rotation.x = -Math.PI / 2
   floor.position.y = -H / 2 - 0.3
   floor.receiveShadow = true
   row.add(floor)
 
+  // Compiled in the background, so the page never freezes while the graphics card gets ready.
+  camera.aspect = 1.6
+  camera.updateProjectionMatrix()
+  await renderer.compileAsync(scene, camera)
+
   let started: number | undefined
-  const draw = ({ q, poses, stacked, seconds, width, height, tilt }: View) => {
+  const draw = ({ q, poses, stacked, seconds, width, height, tilt, dark = true }: View) => {
     if (!width || !height) return
     started ??= seconds
+    shade.opacity = dark ? 0.42 : 0.2
     const tall = 20 * Math.tan(Math.PI / 12), across = (tall * width) / height
     renderer.setSize(width, height, false)
     camera.aspect = width / height
@@ -147,7 +186,17 @@ export async function makeParcels(canvas: HTMLCanvasElement, parcels: Parcel[]) 
     row.position.set(at('x') * across, at('y') * tall, 0)
     row.rotation.set(at('tip') - tilt.y * 0.12, at('turn') + tilt.x * 0.22 + Math.sin(seconds * 0.6) * 0.015, 0)
 
-    boxes.forEach(({ box, inner, outer, inside, note, bright }, n) => {
+    const landed = Math.min(1, Math.max(0, seconds - started - 0.9)), asking = landed * (1 - ease(1.2, 1.55, q)), telling = ease(2.05, 2.85, q)
+    into.forEach(({ geometry, material, whole }) => { geometry.setDrawRange(0, Math.floor((whole * landed) / 6) * 6); material.opacity = asking * 0.85 })
+    lit.opacity = asking
+    port.scale.setScalar(0.001 + landed * (1 + Math.sin(seconds * 2.2) * 0.06))
+    out.geometry.setDrawRange(0, Math.floor((out.whole * telling) / 6) * 6)
+    const bead = (n: number, curve: THREE.CatmullRomCurve3, t: number, size: number) => { curve.getPoint(t, spot.position); spot.scale.setScalar(size); spot.updateMatrix(); beads.setMatrixAt(n, spot.matrix) }
+    into.forEach(({ curve }, n) => [0, 0.5].forEach((lag, k) => bead(n * 2 + k, curve, (seconds * 0.32 + lag) % 1, asking > 0.5 ? 1 : 0)))
+    for (let k = 0; k < 4; k++) { const t = (seconds * 0.3 + k / 4) % 1; bead(into.length * 2 + k, out.curve, t, t < telling ? 1.15 : 0) }
+    beads.instanceMatrix.needsUpdate = true
+
+    boxes.forEach(({ box, inner, outer, inside, note, shaft, bright, glow }, n) => {
       const drop = (1 - Math.min(1, Math.max(0, (seconds - started! - n * 0.12) / 0.8))) ** 3
       box.position.y = drop * 5 + Math.sin(seconds * 0.9 + n * 1.3) * 0.02
       box.rotation.z = drop * 0.3
@@ -156,10 +205,11 @@ export async function makeParcels(canvas: HTMLCanvasElement, parcels: Parcel[]) 
       outer.forEach((h) => { h.rotation.x = -mine * 2.25 })
       inner.forEach((h) => { h.rotation.x = -ease(0.3, 1, mine) * 2.05 })
       inside.intensity = mine * bright * size * size
+      for (const beam of shaft) { beam.opacity = mine * glow * (0.9 + Math.sin(seconds * 1.7 + n) * 0.1) * (dark ? 1 : 0.8); beam.blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending }
 
       const up = ease(n * 0.12, 0.72 + n * 0.12, rise), home = box.getWorldPosition(new THREE.Vector3())
       note.visible = up > 0.01
-      const x = stacked ? 0 : home.x, y = stacked ? tall * (0.1 - n * 0.145) : home.y + 1.5 * size, z = stacked ? 2 : 1.4
+      const x = stacked ? 0 : home.x, y = stacked ? tall * (0.045 - n * 0.142) : home.y + 1.5 * size, z = stacked ? 2 : 1.4
       note.position.set(mix(home.x, x, up * up), mix(home.y, y, up) + Math.sin(seconds * 0.8 + n * 1.7) * 0.015, mix(home.z, z, up * up))
       note.scale.setScalar(mix(0.35, stacked ? (across * 0.47) / 1.62 : 0.92, up) * (stacked ? 1 : size))
       note.rotation.set(-tilt.y * 0.12, tilt.x * 0.2, 0)

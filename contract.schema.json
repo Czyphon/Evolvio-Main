@@ -3,6 +3,189 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+      "subscription": {
+        "type": "object",
+        "properties": {
+          "tier": {
+            "type": "string",
+            "enum": [
+              "free",
+              "pro"
+            ]
+          },
+          "plans": {
+            "type": "object",
+            "properties": {
+              "free": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "monthlyUSD": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "providers": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "components": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "connections": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "inputs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "segments": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "rehearsal": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "testItems": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "agentRequests": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "restricted": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "monthlyUSD",
+                  "providers",
+                  "components",
+                  "connections",
+                  "inputs",
+                  "segments",
+                  "rehearsal",
+                  "testItems",
+                  "agentRequests",
+                  "restricted"
+                ],
+                "additionalProperties": false
+              },
+              "pro": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "monthlyUSD": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "providers": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "components": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "connections": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "inputs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "segments": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "rehearsal": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "testItems": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "agentRequests": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "restricted": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "monthlyUSD",
+                  "providers",
+                  "components",
+                  "connections",
+                  "inputs",
+                  "segments",
+                  "rehearsal",
+                  "testItems",
+                  "agentRequests",
+                  "restricted"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "free",
+              "pro"
+            ],
+            "additionalProperties": false
+          },
+          "agentUsed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier",
+          "plans",
+          "agentUsed",
+          "date"
+        ],
+        "additionalProperties": false
+      },
       "name": {
         "type": "string"
       },
@@ -58,6 +241,9 @@
           "inputs"
         ],
         "additionalProperties": false
+      },
+      "ownApis": {
+        "type": "boolean"
       }
     },
     "required": [
@@ -131,6 +317,9 @@
       },
       "workload": {
         "type": "string"
+      },
+      "own": {
+        "type": "boolean"
       },
       "capacity": {
         "anyOf": [
@@ -220,6 +409,10 @@
       "key": {
         "type": "string",
         "maxLength": 500
+      },
+      "workload": {
+        "type": "string",
+        "maxLength": 60
       }
     },
     "required": [
@@ -288,6 +481,10 @@
           "key": {
             "type": "string",
             "maxLength": 500
+          },
+          "workload": {
+            "type": "string",
+            "maxLength": 60
           }
         },
         "required": [
@@ -772,6 +969,9 @@
                 },
                 "workload": {
                   "type": "string"
+                },
+                "own": {
+                  "type": "boolean"
                 },
                 "capacity": {
                   "anyOf": [
@@ -2206,6 +2406,37 @@
       },
       "save": {
         "type": "boolean"
+      },
+      "routes": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "first": {
+              "type": "string",
+              "minLength": 1
+            },
+            "then": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "first",
+            "then"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "required": [

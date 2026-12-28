@@ -3,12 +3,17 @@ import Link from 'next/link'
 import { useRef, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { BackendError, FieldRule, Observation, Provider } from '../backend/contract.ts'
+import { Link2, Plus, Trash2 } from 'lucide-react'
+import { NewApi } from './AddApi.tsx'
+import { ms, OUTCOME_TEXT, price } from '../format.ts'
 import { Failure, Loading } from '../ui/bits.tsx'
 import { listCatalog } from '../workflow/contract.ts'
+import { Bar } from './Bar.tsx'
 import { useAction, useLoad, useWorkspace } from './hooks.ts'
 
 const Studio = z.object({
-  devWorkspace: z.string().nullable().optional(),
+  /** Only sent by a service on this computer: what a local agent needs to open this workspace. */
+  devWorkspace: z.string().nullable().optional(), devRoot: z.string().nullable().optional(),
   vault: z.boolean(), providers: z.array(Provider),
   workloads: z.array(z.object({ id: z.string(), name: z.string(), warning: z.string(), lookups: z.array(z.string()),
     fields: z.array(FieldRule), examples: z.array(z.record(z.string(), z.string())) })),
@@ -18,7 +23,7 @@ export type Workload = LiveStudy['workloads'][number]
 
 export function requestPreview(p: Provider, inputs?: Record<string, string>) {
   const [ticker, exchange = 'NASDAQ'] = inputs?.symbol?.split(':') ?? ['{symbol}']
-  if (p.id === 'yahoo-finance') return `yfinance · ${ticker} · ${inputs?.date ?? '{date}'} · daily OHLCV`
+  if (p.id === 'yahoo-finance') return `yfinance daily bar for ${ticker} on ${inputs?.date ?? '{date}'}`
   const values = { ...inputs, ...(inputs?.symbol && { symbol: p.id === 'google-finance' ? ticker + ':' + exchange : ticker }) } as Record<string, string>
   return 'GET ' + p.endpoint.replace(/\{(\w+)\}/g, (match, key) => values[key] ? encodeURIComponent(values[key]) : match)
 }
@@ -37,53 +42,84 @@ export function useStudio() {
   return useLoad('studio/' + changes, (_, signal) => studioCall('studio', Studio, undefined, signal))
 }
 
+const ACCESS = { public: 'No key needed', free_key: 'Free account', fixture_only: 'Not available live' }
+const VIEWS = [['live', 'Ready to test'], ['public', 'No key needed'], ['free_key', 'Free account'], ['all', 'All']] as const
+
 export function Catalog() {
   const { data, error, retry } = useStudio()
   const catalog = useLoad('catalog', (_, signal) => listCatalog(signal))
-  const [filter, setFilter] = useState(''), [access, setAccess] = useState('all')
-  const [active, setActive] = useState(''), [saved, setSaved] = useState('')
-  if (error || catalog.error) return <Failure message={error || catalog.error!} onRetry={() => { retry(); catalog.retry() }} />
-  if (!data || !catalog.data) return <Loading what="the provider catalog" />
-  const live = new Map(data.providers.map(p => [p.id, p]))
-  const all = catalog.data.providers
-  const matches = all.filter(p => (access === 'all' || (access === 'live' ? live.has(p.id) : p.access === access)) &&
-    [p.name, p.workload.replaceAll('_', ' '), p.notes].join(' ').toLowerCase().includes(filter.trim().toLowerCase()))
-    .sort((a,b) => Number(live.has(b.id)) - Number(live.has(a.id)))
-  return <div className="page wide-page">
-    <div className="page-head"><h1>Providers</h1><Link className="button primary" href="/app/new">New evaluation</Link></div>
-    <p>{all.length} APIs · {live.size} live adapters. Check plan limits, rights and prices before testing. Discovery entries link to the provider’s documentation.</p>
-    {data.devWorkspace && <details className="fold spaced">
-      <summary>Import development keys from .env</summary>
-      <p>Run this command at the project root, then refresh. It copies non-empty provider keys into this workspace’s encrypted vault. Replacing a key invalidates drafts using its old version.</p>
-      <code>python -m backend.dev_env --import-keys {data.devWorkspace}</code>
-    </details>}
-    <div className="form-grid spaced">
-      <label className="form-field">Search the catalog<input type="search" placeholder="News, definitions, FX, weather…" value={filter} onChange={e => setFilter(e.target.value)} /></label>
-      <label className="form-field">Access<select value={access} onChange={e => setAccess(e.target.value)}>
-        <option value="all">All APIs</option><option value="live">Live benchmarking</option><option value="public">No key required</option><option value="free_key">Free tier with account</option>
-      </select></label>
-    </div>
-    {saved && <p className="success" role="status">{saved} settings saved. Existing evaluations keep their original version.</p>}
-    <ul className="workflow-options">
-      {matches.map(entry => {
-        const p = live.get(entry.id)
-        const alternatives = all.filter(v => v.workload === entry.workload && v.id !== entry.id)
-        return <li key={entry.id}><div style={{width:'100%'}}>
-          <div className="page-head"><h3><a href={entry.documentation_url} target="_blank" rel="noreferrer">{entry.name}</a></h3>
-          {p ? <button type="button" className="button small" onClick={() => { setSaved(''); setActive(active === p.id ? '' : p.id) }}>{active === p.id ? 'Close' : 'Configure'}</button>
-            : <span className="tag plain">{entry.access === 'fixture_only' ? 'Fixture only' : 'Discovery'}</span>}</div>
-          <p className="hint">{entry.workload.replaceAll('_', ' ')} · {entry.access === 'public' ? 'Public' : entry.access === 'free_key' ? 'Free account' : 'Restricted'}
-            {p && <> · Live · {p.credential === 'missing' ? 'Key required' : p.credential === 'set' ? 'Key stored' : 'No key'} · ${p.pricePerCall} / call</>}</p>
-          <p>{entry.notes} <a href={entry.usage_url} target="_blank" rel="noreferrer">Usage</a></p>
-          {alternatives.length > 0 && <p className="hint">Related sources · {alternatives.map(a => a.name).join(', ')}</p>}
-          {p && <Link href={'/app/new?workload=' + entry.workload}>Compare {data.workloads.find(w => w.id === entry.workload)?.name.toLowerCase()}</Link>}
-          {p && active === p.id && <Settings provider={p} vault={data.vault} onSaved={() => { setSaved(p.name); setActive('') }} />}
-          {p && active === p.id && p.credential !== 'missing' && <Trial provider={p} workload={data.workloads.find(w => w.id === p.workload)!} />}
-        </div></li>
-      })}
-    </ul>
-    {!matches.length && <p>No matching APIs. Try another workload or access filter.</p>}
-  </div>
+  const [filter, setFilter] = useState(''), [access, setAccess] = useState<(typeof VIEWS)[number][0]>('live')
+  const [active, setActive] = useState(''), [saved, setSaved] = useState(''), [connecting, setConnecting] = useState(false), removing = useAction(), { info, changed } = useWorkspace()
+  if (error || catalog.error) return <><Bar title="Providers" /><div className="page"><Failure message={error || catalog.error!} onRetry={() => { retry(); catalog.retry() }} /></div></>
+  if (!data || !catalog.data) return <><Bar title="Providers" /><Loading what="the provider catalog" /></>
+  const live = new Map(data.providers.map(p => [p.id, p])), all = catalog.data.providers
+  const within = (p: (typeof all)[number], view: string) => view === 'all' || (view === 'live' ? live.has(p.id) : p.access === view)
+  const kind = (id: string) => data.workloads.find(w => w.id === id)?.name ?? id.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase())
+  const mine = data.providers.filter(p => p.own && [p.name, kind(p.workload ?? '')].join(' ').toLowerCase().includes(filter.trim().toLowerCase()))
+  const matches = all.filter(p => within(p, access) && [p.name, kind(p.workload), p.notes].join(' ').toLowerCase().includes(filter.trim().toLowerCase()))
+  const groups = [...new Set(matches.map(p => p.workload))].sort((a, b) => Number(live.has(all.find(p => p.workload === b && live.has(p.id))?.id ?? '')) - Number(live.has(all.find(p => p.workload === a && live.has(p.id))?.id ?? '')) || kind(a).localeCompare(kind(b)))
+  return (
+    <>
+      <Bar title="Providers">{info.ownApis && <button type="button" className="button" onClick={() => setConnecting(true)}><Link2 aria-hidden />Connect an API</button>}<Link className="button primary" href="/app/new"><Plus aria-hidden />New evaluation</Link></Bar>
+      {connecting && <NewApi onAdded={p => setSaved(p.name)} onClose={() => setConnecting(false)} />}
+      <div className="page">
+        <div className="view-bar">
+          <div className="chips" role="group" aria-label="Filter">{VIEWS.map(([id, name]) => <button key={id} type="button" aria-pressed={access === id} onClick={() => setAccess(id)}>{name} <span>{all.filter(p => within(p, id)).length}</span></button>)}</div>
+          <label className="search"><span className="sr-only">Search the catalog</span><input type="search" placeholder="Name, kind of data" value={filter} onChange={e => setFilter(e.target.value)} /></label>
+        </div>
+        {saved && <p className="success" role="status">{saved} settings saved. Existing evaluations keep their original version.</p>}
+        {removing.error && <Failure message={removing.error} />}
+        {mine.length > 0 && (
+          <section>
+            <h2>Added by you</h2>
+            <ul className="rows">{mine.map(p => (
+              <li key={p.id}>
+                <div><h3>{p.name}<span className={p.credential === 'missing' ? 'tag' : 'tag good'}>{p.credential === 'missing' ? 'Needs a key' : p.credential === 'set' ? 'Key saved' : 'Ready'}</span></h3><p>{kind(p.workload ?? '')}. <code>{p.endpoint}</code></p></div>
+                <div className="button-row"><span className="hint">{price(p.pricePerCall)} a call</span><button type="button" className="button small" aria-expanded={active === p.id} onClick={() => { setSaved(''); setActive(active === p.id ? '' : p.id) }}>{active === p.id ? 'Close' : 'Configure'}</button></div>
+                {active === p.id && <div className="wide stack"><Settings provider={p} vault={data.vault} onSaved={() => { setSaved(p.name); setActive('') }} />
+                  {p.credential !== 'missing' && <Trial provider={p} workload={data.workloads.find(w => w.id === p.workload)!} />}
+                  <div><button type="button" className="button small" disabled={removing.busy} onClick={() => removing.act(async () => { await studioCall('providers/' + p.id + '/remove', z.object({ removed: z.boolean() }), {}); setActive(''); changed() })}><Trash2 aria-hidden />Remove {p.name}</button><p className="hint">Its saved key goes too. Evaluations that used it keep their results.</p></div></div>}
+              </li>
+            ))}</ul>
+          </section>
+        )}
+        {groups.map(group => (
+          <section key={group}>
+            <div className="page-head"><h2>{kind(group)}</h2>{all.filter(p => p.workload === group && live.has(p.id)).length > 1 && <Link className="button small plain" href={'/app/new?workload=' + group}>Compare these</Link>}</div>
+            <ul className="rows">
+              {matches.filter(p => p.workload === group).map(entry => {
+                const p = live.get(entry.id)
+                return (
+                  <li key={entry.id}>
+                    <div>
+                      <h3><a href={entry.documentation_url} target="_blank" rel="noreferrer">{entry.name}</a>
+                        {p ? <span className={p.credential === 'missing' ? 'tag' : 'tag good'}>{p.credential === 'missing' ? 'Needs a key' : p.credential === 'set' ? 'Key saved' : 'Ready'}</span> : <span className="tag">{ACCESS[entry.access]}</span>}</h3>
+                      <p>{entry.notes} <a href={entry.usage_url} target="_blank" rel="noreferrer">Usage terms</a></p>
+                    </div>
+                    {p && <div className="button-row"><span className="hint">{price(p.pricePerCall)} a call</span><button type="button" className="button small" aria-expanded={active === p.id} onClick={() => { setSaved(''); setActive(active === p.id ? '' : p.id) }}>{active === p.id ? 'Close' : 'Configure'}</button></div>}
+                    {p && active === p.id && (
+                      <div className="wide stack">
+                        <Settings provider={p} vault={data.vault} onSaved={() => { setSaved(p.name); setActive('') }} />
+                        {p.credential !== 'missing' && <Trial provider={p} workload={data.workloads.find(w => w.id === p.workload)!} />}
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ))}
+        {!matches.length && <p className="quiet">Nothing matches. Try another word or filter.</p>}
+        {data.devWorkspace && (
+          <details className="fold">
+            <summary>Import development keys from .env</summary>
+            <p className="quiet">Run this in the project folder, then refresh. It copies the provider keys in .env into this workspace’s encrypted vault. Replacing a key ends drafts that use the old one.</p>
+            <pre className="code" tabIndex={0}>python -m backend.dev_env --import-keys {data.devWorkspace}</pre>
+          </details>
+        )}
+      </div>
+    </>
+  )
 }
 
 export function Attribution({ word }: { word: string }) {
@@ -101,15 +137,15 @@ function Trial({ provider: p, workload }: { provider: Provider; workload: Worklo
       inputs, mappingVersion: p.mappingVersion, spendCap: p.pricePerCall, callCap: 1,
     })))
   }}>
-    <h3>Test this API</h3>
-    <p className="hint">Uses saved settings and counts toward your allowance. {workload.warning}</p>
+    <h3>Try one lookup</h3>
+    <p className="hint">It uses the saved settings and counts toward your allowance. {workload.warning}</p>
     <div className="form-grid">{workload.lookups.map(k => <label className="form-field" key={k}>{k}
       <input type={k === 'date' ? 'date' : 'text'} required value={inputs[k]} disabled={busy}
         onChange={e => { setInputs({ ...inputs, [k]: e.target.value }); setResult(undefined) }} />
     </label>)}</div>
-    <button className="button small primary" disabled={busy}>{busy ? 'Testing' : 'Approve one lookup'} · ${p.pricePerCall}</button>
-    {result && <div role="status"><strong>{result.outcome.replaceAll('_',' ')} · {Math.round(result.latencyMs)} ms</strong>
-      {Object.entries(result.values).map(([k,v]) => <p key={k}>{k} · {v ?? 'Missing'}</p>)}
+    <button className="button small primary" disabled={busy}>{busy ? 'Calling' : `Approve one lookup for ${price(p.pricePerCall)}`}</button>
+    {result && <div role="status"><strong>{OUTCOME_TEXT[result.outcome]} in {ms(result.latencyMs)}</strong>
+      <dl className="props">{Object.entries(result.values).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v ?? 'Missing'}</dd></div>)}</dl>
       {inputs.word && <Attribution word={inputs.word} />}</div>}
     {error && <Failure message={error} />}
   </form>
@@ -154,11 +190,11 @@ function Settings({ provider: p, vault, onSaved }: { provider: Provider; vault: 
 
 export function ClearWorkspace() {
   const { act, error, busy } = useAction()
-  return <div className="spaced"><p>The cookie lasts 30 days. Clearing browser cookies loses access. Delete stored evaluations and keys here before leaving a shared device.</p>
-    <button className="button small" disabled={busy} onClick={() => {
+  return <div className="stack"><h2>Your data</h2><p className="quiet">The cookie lasts 30 days, and clearing it loses access for good. On a shared computer, delete your evaluations and keys here before you leave.</p>
+    <div><button type="button" className="button" disabled={busy} onClick={() => {
       if (confirm('Permanently delete your stored runs, evaluations, settings and provider keys?')) act(async () => {
         await studioCall('workspace/clear', z.object({ cleared: z.boolean() }), {})
         window.location.reload()
       })
-    }}>Delete workspace data</button>{error && <Failure message={error} />}</div>
+    }}>Delete workspace data</button></div>{error && <Failure message={error} />}</div>
 }

@@ -8,7 +8,7 @@ import threading
 import time
 from fastapi import HTTPException
 
-from . import adapters
+from . import adapters, tiers
 from .spec import micros
 from .store import transaction, uid, now, resolve_key, require
 
@@ -17,16 +17,29 @@ slots = threading.BoundedSemaphore(2)
 LEASE_SECONDS = 120
 
 
-def analyze(action, spec, cases, goal=None, policy=None):
-    if action != "validate":
-        cases = [r for r in cases if r["split"] == "training"]
-    payload = dict(action=action, spec=spec, cases=cases, goal=goal or spec["goal"], policy=policy, at=now())
+# Calls each provider allows in a day, and the seconds to leave between them.
+DAILY = {"alpha-vantage": 25, "twelve-data": 800, "newsapi": 100, "gnews": 100, "the-news-api": 25}
+PACE = {"twelve-data": 8, "alpha-vantage": 15, "kraken": 1.1, "crossref": 1.1,
+        "free-dictionary": 3.7, "gnews": 1.1, "newsapi": 1.1, "the-news-api": 1.1,
+        "google-finance": 2, "yahoo-finance": 2}
+daily_limit = lambda pid: DAILY.get(pid, 2000)
+pace = lambda pid: PACE.get(pid, 0.6)
+
+
+def node(payload):
+    """Runs the shared TypeScript engine once. It has no network or credential access."""
     with slots:
         process = subprocess.run(
             ["node", str(ROOT / "backend" / "replay.mjs")],
             input=json.dumps(payload, allow_nan=False).encode(), capture_output=True, timeout=18, check=True,
             env={k: v for k, v in os.environ.items() if k.upper() in ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP")})
     return json.loads(process.stdout)
+
+
+def analyze(action, spec, cases, goal=None, policy=None, routes=None):
+    if action != "validate":
+        cases = [r for r in cases if r["split"] == "training"]
+    return node(dict(action=action, spec=spec, cases=cases, goal=goal or spec["goal"], policy=policy, routes=routes, at=now()))
 
 
 def evidence(db, user, run):
@@ -38,6 +51,10 @@ def evidence(db, user, run):
 
 def summary(db, user, ev, run=None):
     spec = ev["spec"]
+    if ev.get("aside"):
+        # It belongs to a workflow or another run, so it isn't listed.
+        db.put(user, "evaluations", ev["id"], ev)
+        return
     db.put(user, "summaries", ev["id"], dict(id=ev["id"], name=spec["name"], createdAt=ev["createdAt"],
            result=ev["result"], headline=ev["result"].replace("_", " ").capitalize(),
            providers=[dict(id=p["id"], name=p["name"]) for p in spec["providers"]],
@@ -47,6 +64,7 @@ def summary(db, user, ev, run=None):
 
 def launch(db, user, ev, cap, call_cap):
     spec = ev["spec"]
+    tiers.check_spec(db, user, spec)
     if ev["runId"]:
         current = db.get(user, "runs", ev["runId"])
         if current["status"] in ("queued", "running", "done"):
@@ -94,6 +112,22 @@ def holds(db, user, rid, lease):
     return db.sql("SELECT 1 FROM jobs WHERE tenant=? AND id=? AND lease=?", user, rid, lease).fetchone()
 
 
+def expected_seconds(db, pid):
+    """How long one answer tends to take. A cautious guess until this service has seen a few."""
+    seen = db.get("_service", "latency", pid, True)
+    return seen["ms"] / 1000 if seen else 1.2
+
+
+def note_latency(db, pid, ms):
+    seen = db.get("_service", "latency", pid, True)
+    db.put("_service", "latency", pid, {"ms": round(ms if not seen else seen["ms"] * 0.8 + ms * 0.2, 1)})
+
+
+def used_today(db, pid, user):
+    usage = db.get(user, "quota", pid, True) or {}
+    return usage.get("count", 0) if usage.get("date") == now()[:10] else 0
+
+
 def quota(db, pid, user):
     # A single shared pace across jobs, and daily ceilings per credential workspace.
     at = time.time()
@@ -102,25 +136,25 @@ def quota(db, pid, user):
     wait = global_usage.get("next", 0) - at
     if wait > 0:
         return wait
-    usage = db.get(user, "quota", pid, True) or {}
-    count = usage.get("count", 0) if usage.get("date") == day else 0
-    require(count < {"alpha-vantage": 25, "twelve-data": 800, "newsapi": 100, "gnews": 100, "the-news-api": 25}.get(pid, 2000),
-            "Daily demo quota reached. Try a smaller workload tomorrow.")
-    interval = {"twelve-data": 8, "alpha-vantage": 15, "kraken": 1.1, "crossref": 1.1,
-                "free-dictionary": 3.7, "gnews": 1.1, "newsapi": 1.1, "the-news-api": 1.1,
-                "google-finance": 2, "yahoo-finance": 2}.get(pid, 0.6)
+    count = used_today(db, pid, user)
+    require(count < daily_limit(pid), "Daily demo quota reached. Try a smaller workload tomorrow.")
     if pid == "google-finance":
         month = day[:7]
         monthly = db.get(user, "quota", "serpapi-month", True) or {}
         searches = monthly["count"] if monthly.get("month") == month else 0
         require(searches < 250, "Monthly SerpApi demo allowance reached.")
         db.put(user, "quota", "serpapi-month", dict(month=month, count=searches+1))
-    db.put("_service", "pace", pid, {"next": at + interval})
+    db.put("_service", "pace", pid, {"next": at + pace(pid)})
     db.put(user, "quota", pid, dict(date=day, count=count+1))
     return 0
 
 
 def execute(user, rid, lease, stop):
+    with transaction() as db:
+        trying = bool(db.get(user, "tests", rid, True))
+    if trying:
+        from . import testing
+        return testing.execute(user, rid, lease, stop)
     with transaction() as db:
         run = db.get(user, "runs", rid)
         eid = run["evaluationId"]
@@ -174,6 +208,7 @@ def execute(user, rid, lease, stop):
             if cases[index]["split"] == "training" and observation["outcome"] == "usable":
                 progress["providers"][slot]["usable"] += 1
             db.put(user, "observations/" + rid, f"{n:04}", dict(index=index, observation=observation))
+            note_latency(db, pid, observation["latencyMs"])
             db.put(user, "runs", rid, run)
             if observation["outcome"] == "rate_limited":
                 db.put("_service", "pace", pid, {"next": time.time()+60})
@@ -211,7 +246,12 @@ def worker(stop):
                 user, rid, lease = job
                 with transaction(True) as db:
                     if holds(db, *job):
-                        finish(db, user, db.get(user, "runs", rid), "failed", error=message)
+                        test = db.get(user, "tests", rid, True)
+                        if test:
+                            from .testing import finish as finish_test
+                            finish_test(db, user, test, "failed", message)
+                        else:
+                            finish(db, user, db.get(user, "runs", rid), "failed", error=message)
         except Exception as exc:
             logging.error("Queue unavailable (%s)", type(exc).__name__)
             stop.wait(3)

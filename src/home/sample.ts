@@ -66,7 +66,7 @@ export async function sample() {
   const small = await service.getEvaluation('apac-pilot')
   const held = validation!.measured.usable, fell = missedTest.measured.usable
   return {
-    goal: spec.goal.minUsable, inputs: spec.inputs, training: spec.training, holdout: spec.holdout, providers: spec.providers.map(({ id, name }) => ({ id, name })),
+    goal: spec.goal.minUsable, inputs: spec.inputs, training: spec.training, holdout: spec.holdout, providers: spec.providers.map(({ id, name, pricePerCall }) => ({ id, name, pricePerCall })),
     film: { lookup: lookup('corvane-freight'), rows: [row('This route', validation!.measured), row(`${slots[single.route.first].name} alone`, single.measured), row(routeText(pair.route, slots), pair.measured)] },
     why: { calls: everything.length, incomplete: count('missing_field'), wrong: count('wrong_value'), unreadable: count('malformed') },
     story: { lanes, regions: quota.map((q) => ({ name: region(q.id), take: q.take })), proof: [row(`${slots[single.route.first].name} alone`, single.measured), row('Your route', validation!.measured), row('One order everywhere', pair.measured)] },

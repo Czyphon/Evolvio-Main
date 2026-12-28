@@ -3,7 +3,7 @@
 
 import {
   BackendError, isActive, NewEvaluation, ProviderDraft,
-  type Benchmark, type CaseRecord, type Cases, type Evaluation, type EvaluationSummary, type Goal, type Info, type NewCase,
+  type Additions, type Benchmark, type CaseRecord, type Cases, type Evaluation, type EvaluationSummary, type Goal, type Info, type NewCase,
   type Observation, type Optimization, type OptimizeRequest, type Policy, type Provider, type Result, type Run, type RunStatus, type Spec, type TestCall, type TestCallRequest,
 } from '../src/backend/contract.ts'
 import { measure } from './engine/benchmark.ts'
@@ -13,26 +13,31 @@ import { shuffle, toMicros, toUsd } from './engine/stats.ts'
 import { policyDocument, validate } from './engine/validate.ts'
 import { simulate, type Finished, type Job, type Request, type StoredCase } from './runner.ts'
 import { SEEDS } from './seeds.ts'
-import { answer, fakeFor, seedProviders } from './world.ts'
+import { answer, COMPANIES, fakeFor, seedProviders, toCase } from './world.ts'
+import { STANDARD_FIELDS } from '../src/fields.ts'
 
 export const LIMITS = { providers: 3, segments: 5, inputs: 1000 }
 export const PROJECT = { id: 'customer-data', name: 'Customer data' }
 /** How long a simulated run takes on screen. */
 const RUN_MS = 9000
+/** Inputs for a provider that is benchmarked without an evaluation. */
+const ALONE = 200
 
-interface StoredEvaluation { id: string; createdAt: string; spec: Spec; cases: StoredCase[]; runId: string | null; policies: Policy[] }
+interface StoredEvaluation { id: string; createdAt: string; spec: Spec; cases: StoredCase[]; runId: string | null; policies: Policy[]; /** Holds one provider for a workflow or a finished run, so it isn't listed. */ aside?: { base: string | null } }
 interface StoredRun {
   id: string; evaluationId: string; spendCap: number; startedAt: number; finishedAt: number | null
   status: RunStatus; stopReason: Run['stopReason']; error: string | null
   observed: Map<string, Observation[]>; done: number; micros: number
   /** Set while real calls are going out. */
   live?: { stop: () => Promise<void> }
+  /** Its answers were recorded by another run and the ones added to it. */
+  copied?: { from: string; providers: string[] }
 }
 /** What the sample adapter keeps so a reload doesn't lose work. Answers are worked out again. */
 interface Saved {
   providers: Provider[]
   evaluations: StoredEvaluation[]
-  runs: Pick<StoredRun, 'id' | 'evaluationId' | 'spendCap' | 'startedAt' | 'finishedAt' | 'stopReason'>[]
+  runs: Pick<StoredRun, 'id' | 'evaluationId' | 'spendCap' | 'startedAt' | 'finishedAt' | 'stopReason' | 'copied'>[]
 }
 
 export interface LiveRunner {
@@ -84,6 +89,12 @@ export function createService({ now = Date.now, host, live, storage }: Options) 
   /** Brings a simulated run up to the current time. */
   function catchUp(run: StoredRun) {
     if (run.live || !isActive(run.status)) return
+    if (run.copied) {
+      for (const { id, observations } of answersFor(runOf(run.copied.from), run.copied.providers)) run.observed.set(id, observations)
+      run.status = 'done'
+      run.done = [...run.observed.values()].flat().length
+      return
+    }
     const e = evaluations.get(run.evaluationId)!
     if (!traces.has(run)) traces.set(run, simulate(jobFor(run, e), fromWorld, run.startedAt, RUN_MS))
     const { finished, ending } = traces.get(run)!
@@ -122,6 +133,31 @@ export function createService({ now = Date.now, host, live, storage }: Options) 
       observations: [...(run.observed.get(id) ?? [])].sort((a, b) => order.indexOf(a.providerId) - order.indexOf(b.providerId)),
     }))
   }
+  // ---------------------------------------------------------------- Providers added after a run
+
+  /** What was added to a run, oldest first. */
+  const addedTo = (run: StoredRun) => [...evaluations.values()].filter((e) => e.aside?.base === run.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((e) => ({ e, run: runOf(e.runId!) }))
+  const finishedFor = (run: StoredRun) => addedTo(run).filter((x) => x.run.status === 'done')
+  const providersFor = (run: StoredRun) => [...evaluationOf(run.evaluationId).spec.providers, ...finishedFor(run).map((x) => x.e.spec.providers[0])]
+  /** Every input with the answers of the run and everything added to it, from these providers only. */
+  const answersFor = (run: StoredRun, ids: string[]): CaseRecord[] => {
+    const more = finishedFor(run).map((x) => x.run)
+    return recordsFor(run).map((c) => ({ ...c, observations: [...c.observations, ...more.flatMap((r) => r.observed.get(c.id) ?? [])].filter((o) => ids.includes(o.providerId)).sort((a, b) => ids.indexOf(a.providerId) - ids.indexOf(b.providerId)) }))
+  }
+  const doneRun = (id: string) => { const run = runOf(id); if (run.status !== 'done') refuse('This needs a finished run.'); return run }
+  function startAside(provider: Provider, base: StoredRun | null, from: { spec: Spec; cases: StoredCase[] }, spendCap: number): Run {
+    if (!(spendCap >= 0)) refuse('Set a spend cap before any call is made.')
+    if (provider.credential === 'missing') refuse(`${provider.name} has no key yet.`)
+    for (const f of from.spec.fields) if (f.required && !provider.mapping[f.id]) refuse(`${provider.name} has no mapping for ${f.label}, which is required.`)
+    if ([...evaluations.values()].some((e) => e.aside && e.runId && isActive(runOf(e.runId).status))) refuse('Another service is being benchmarked. Wait for it to finish, or stop it.')
+    const n = from.cases.length, createdAt = new Date(now()).toISOString()
+    const e: StoredEvaluation = { id: newId('aside'), createdAt, cases: from.cases, runId: null, policies: [], aside: { base: base?.id ?? null }, spec: { ...from.spec, frozenAt: createdAt, providers: [structuredClone(provider)], goal: { ...from.spec.goal, allowed: [provider.id] }, estimate: { calls: n, usd: toUsd(toMicros(provider.pricePerCall) * n) } } }
+    evaluations.set(e.id, e)
+    const run = begin(e, spendCap)
+    save()
+    return toRun(run)
+  }
+
   function optimizeRun(run: StoredRun, goal: Goal): Found {
     const cache = found.get(run) ?? new Map<string, Found>()
     found.set(run, cache)
@@ -159,7 +195,7 @@ export function createService({ now = Date.now, host, live, storage }: Options) 
       providers: mine(providers.values()),
       // Policies can be added to a seeded evaluation too, so those are kept as well.
       evaluations: [...evaluations.values()].filter((e) => !seeded.has(e.id) || (e.runId && !seeded.has(e.runId)) || e.policies.some((p) => !seeded.has(p.id) || p.validation)),
-      runs: mine(runs.values()).map(({ id, evaluationId, spendCap, startedAt, finishedAt, stopReason }) => ({ id, evaluationId, spendCap, startedAt, finishedAt: stopReason === 'cancelled' ? finishedAt : null, stopReason })),
+      runs: mine(runs.values()).map(({ id, evaluationId, spendCap, startedAt, finishedAt, stopReason, copied }) => ({ id, evaluationId, spendCap, startedAt, finishedAt: stopReason === 'cancelled' || copied ? finishedAt : null, stopReason, copied })),
     }
     try {
       storage.setItem(KEY, JSON.stringify(saved))
@@ -334,15 +370,15 @@ export function createService({ now = Date.now, host, live, storage }: Options) 
   }
 
   return {
-    info: (): Info => ({ name: live ? 'Dummy backend' : 'Sample data', version: '0.1', fake: true, projects: [PROJECT], limits: LIMITS }),
+    info: (): Info => ({ name: live ? 'Dummy backend' : 'Sample data', version: '0.1', fake: true, projects: [PROJECT], limits: LIMITS, ownApis: true }),
     listProviders: () => [...providers.values()].filter((p) => !p.id.startsWith('provider-')),
     addProvider(input: ProviderDraft): Provider {
-      const { key, ...draft } = ProviderDraft.parse(input)
+      const { key, workload: _kind, ...draft } = ProviderDraft.parse(input)
       checkProvider(draft)
       if ([...providers.values()].some((p) => p.name.toLowerCase() === draft.name.toLowerCase())) refuse(`There is already a provider called ${draft.name}.`)
       const id = newId('api')
       if (key) keys.set(id, key)
-      const provider: Provider = { ...draft, id, apiVersion: '', mappingVersion: 1, credential: draft.auth === 'none' ? 'not_needed' : key ? 'set' : 'missing' }
+      const provider: Provider = { ...draft, own: true, id, apiVersion: '', mappingVersion: 1, credential: draft.auth === 'none' ? 'not_needed' : key ? 'set' : 'missing' }
       providers.set(id, provider)
       save()
       return provider
@@ -360,7 +396,7 @@ export function createService({ now = Date.now, host, live, storage }: Options) 
     },
     listEvaluations(projectId: string): EvaluationSummary[] {
       if (projectId !== PROJECT.id) throw new BackendError('This project does not exist.', 'not_found')
-      return [...evaluations.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((e) => ({
+      return [...evaluations.values()].filter((e) => !e.aside).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((e) => ({
         id: e.id, name: e.spec.name, createdAt: e.createdAt, ...standing(e), inputs: e.spec.inputs,
         providers: e.spec.providers.map(({ id, name }) => ({ id, name })), spend: e.runId ? toUsd(runOf(e.runId).micros) : null,
       }))
@@ -405,12 +441,13 @@ export function createService({ now = Date.now, host, live, storage }: Options) 
       const cases = all.filter((c) => c.split === 'training')
       return { cases, withheld: all.length - cases.length }
     },
-    optimize(runId: string, { goal, save: keep }: OptimizeRequest): Optimization {
+    optimize(runId: string, { goal, save: keep, routes }: OptimizeRequest): Optimization {
       const run = runOf(runId), e = evaluationOf(run.evaluationId)
       if (run.status !== 'done') refuse('A route needs a finished run. This one stopped before every input was tested.')
       if (goal.allowed.some((id) => !e.spec.providers.some((p) => p.id === id))) refuse('The goal names a provider that is not part of this evaluation.')
-      const f = optimizeRun(run, goal)
-      if (keep && f.status !== 'route_found') refuse('There is no route to freeze, because nothing meets this goal yet.')
+      if (routes && e.spec.segments.some((s) => !routes[s.id])) refuse('Choose a route for every segment.')
+      const f = routes ? optimize(e.spec, recordsFor(run), goal, routes) : optimizeRun(run, goal)
+      if (keep && f.status !== 'route_found') refuse(routes ? 'This route doesn’t meet the goal, so it can’t be frozen.' : 'There is no route to freeze, because nothing meets this goal yet.')
       const policy = keep ? freeze(e, run, f) : null
       if (keep) save()
       return { ...f, runId, policy }
@@ -420,6 +457,47 @@ export function createService({ now = Date.now, host, live, storage }: Options) 
       const policy = test(id)
       save()
       return policy
+    },
+    getAdditions(runId: string): Additions {
+      const run = runOf(runId), { spec } = evaluationOf(run.evaluationId), going = addedTo(run).find((x) => isActive(x.run.status))?.run ?? (isActive(run.status) ? run : null)
+      if (run.status !== 'done') return { providers: [], running: going && toRun(going), benchmark: null, cases: [] }
+      const providers = providersFor(run), all = answersFor(run, providers.map((p) => p.id))
+      return { providers: providers.slice(spec.providers.length), running: going && toRun(going), benchmark: measure({ ...spec, providers }, all, 'sample'), cases: all.filter((c) => c.split === 'training') }
+    },
+    addToRun(runId: string, providerId: string, spendCap: number): Run {
+      const run = doneRun(runId), e = evaluationOf(run.evaluationId), provider = providers.get(providerId) ?? refuse('This provider does not exist.')
+      if (providersFor(run).some((p) => p.id === providerId)) refuse(`${provider.name} has already been benchmarked on these inputs.`)
+      return startAside(provider, run, e, spendCap)
+    },
+    benchmarkAlone(providerId: string, spendCap: number): Run {
+      const provider = providers.get(providerId) ?? refuse('This provider does not exist.')
+      const inputs = shuffle(COMPANIES, (c) => `alone/${c.domain}`).slice(0, ALONE).map(toCase), real = seedProviders(host)[0].id
+      return startAside(provider, null, create({
+        name: provider.name, useCase: '', providerIds: [real], fields: STANDARD_FIELDS, acceptance: 'checks_and_truth', segmentBy: null, monthlyInputs: 10_000, holdoutShare: 0, splitBy: 'entity',
+        goal: { objective: 'cost', minUsable: 0.9, maxCostPer1k: null, deadlineMs: null, allowed: [real], maxCalls: 1 }, cases: inputs.map((c) => ({ ...c, segment: 'All' })),
+      }), spendCap)
+    },
+    branch(runId: string, providerIds: string[]): Evaluation {
+      const run = doneRun(runId), e = evaluationOf(run.evaluationId), chosen = providersFor(run).filter((p) => providerIds.includes(p.id))
+      if (chosen.length !== new Set(providerIds).size) refuse('Benchmark every service on these inputs first.')
+      if (chosen.length < 2 || chosen.length > LIMITS.providers) refuse(`Keep two or ${LIMITS.providers} services.`)
+      // Once set-aside inputs have been looked at they can't be a fair test again, so they join the others.
+      const seen = e.policies.some((p) => p.validation), cases = seen ? e.cases.map((c) => ({ ...c, split: 'training' as const })) : e.cases, ids = chosen.map((p) => p.id), createdAt = new Date(now()).toISOString()
+      const next: StoredEvaluation = {
+        id: newId('eval'), createdAt, cases, runId: null, policies: [],
+        spec: {
+          ...e.spec, frozenAt: createdAt, name: `${e.spec.name} with ${chosen.filter((p) => !e.spec.providers.some((x) => x.id === p.id)).map((p) => p.name).join(' and ') || 'fewer services'}`.slice(0, 80), providers: chosen, goal: { ...e.spec.goal, allowed: ids },
+          ...(seen && { training: e.spec.inputs, holdout: 0, segments: e.spec.segments.map((s) => ({ ...s, training: s.inputs, holdout: 0 })) }),
+          estimate: { calls: cases.length * chosen.length, usd: toUsd(chosen.reduce((sum, p) => sum + toMicros(p.pricePerCall) * cases.length, 0)) },
+        },
+      }
+      evaluations.set(next.id, next)
+      const spent = answersFor(run, ids).flatMap((c) => c.observations).reduce((sum, o) => sum + toMicros(o.cost), 0)
+      const copy: StoredRun = { id: newId('run'), evaluationId: next.id, spendCap: toUsd(spent), startedAt: now(), finishedAt: now(), status: 'queued', stopReason: null, error: null, observed: new Map(), done: 0, micros: 0, copied: { from: run.id, providers: ids } }
+      runs.set(copy.id, copy)
+      next.runId = copy.id
+      save()
+      return toEvaluation(next)
     },
   }
 }

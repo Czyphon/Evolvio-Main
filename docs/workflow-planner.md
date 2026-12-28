@@ -1,12 +1,26 @@
-# Workflow planner after benchmarking
+# Workflows
 
-Drag a card to reposition it or use the arrow keys on its grip. Drag a teal dot to a highlighted destination to change the route. Selecting a dot and then a destination works with a keyboard or touch. Escape cancels the connection. **Reset layout** restores the grid and keeps the wiring. The planner remembers moved cards in this browser tab and includes their normalized positions in exported JSON.
+A workflow is a list of components and a list of connections. Nothing else is stored, so the picture and the price can’t disagree.
 
-For equity, connect the rollup or five-minute source to the thirty-minute or daily output. For metadata, connect the transform or the second API to the lower output. For FX and benchmark workflows, connect an alternate API to the check to make it primary, or to the output to use it as fallback. Connecting the primary to the output removes the fallback. Benchmark fallbacks require matched recovery evidence.
+| Component | In | Out | What it does |
+| --- | --- | --- | --- |
+| Input | | items | Says how much goes through each run or month. |
+| Source | items | data | Asks a service. Has a price, requests for one item, and a pass rate that is measured or assumed. |
+| Check | data | passes, fails | Sorts answers. What fails can only go to another source. |
+| Transform | data | data | Works something out locally, such as rolling up bars. |
+| Output | data | | What you need at the end, and in which form. |
 
-In the Benchmark Studio, **Plan workflow** opens the benchmarked route as an editable graph. The graph starts with the benchmark's inputs, acceptance rules and versioned evidence. The user specifies what each output needs, chooses which providers and transformations supply it, and sees the effect on cost, quota, latency and coverage before saving. The Groq assistant can propose edits to the same draft.
+`dummy/engine/workflow.ts` prices a workflow by following items along its connections. A source is charged once for a request however many outputs share it, and a fallback only for what failed. The quote gives expected calls, the most calls if every check failed, cost, and the usable share of the least complete output. A graph seeded from a benchmark uses the measured recovery for each pair of providers, never two separate scores multiplied together, and never offers a pair that wasn’t measured. The browser runs this file, so prices change as you drag and work offline. Python runs the same file through Node for the agent.
 
-The Railway demo has a themed **Workflows** workspace and a **Workflow** tab on finished benchmarks. Its equity, FX, weather, research, news, definition and book templates use illustrative inputs. FastAPI prices the graph, loads the multi-domain catalog and offers reviewable edits, with optional Groq ranking. The editor can save a baseline in the browser session and export the graph as JSON. [Open the local planner](http://localhost:3000/app/workflows) · [Railway deployment](railway.md)
+A connection is refused, with the reason, when the ports don’t fit, when it would make a loop, or when an output needs a different form of data. Anything that is allowed but doubtful, such as asking the same service again or sending items twice, is listed under **Needs attention**.
+
+Drag from a dot to a dot, or select one and then the other with a keyboard or touch. Escape cancels. Arrow keys move a selected component. Delete removes what is selected. Ctrl Z undoes. **Tidy up** restores the automatic layout, which gives long connections a lane of their own so they never run behind a card. Workflows save themselves, in the service when there is one and in the browser otherwise.
+
+A source can rest on a benchmark or on an estimate. One that can really be called has **Approve … calls** in its details. The first gets ordinary public inputs, and each one after that gets the same ones, so they can be compared as pairs. **Ignore this benchmark** puts your own numbers in its place and keeps the benchmark for later. A pair only uses measured recovery when both sides are measured.
+
+**Other ways to connect these** prices simple rewirings of the components already there: share a request, split it, add or drop a fallback, change the order, or use another source. Selecting one previews it on the canvas. The agent chooses from the same list.
+
+The rest of this page is the longer plan the editor was built from. It still describes work that hasn’t been done, such as joins, schedules and shared revisions.
 
 ## Where each finance API fits
 

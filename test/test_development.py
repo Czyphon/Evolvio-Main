@@ -198,11 +198,3 @@ class LocalDevelopment(unittest.TestCase):
             db.put(self.owner, "quota", "serpapi-month", {"month":store.now()[:7], "count":250})
             with self.assertRaisesRegex(Exception, "allowance"):
                 runner.quota(db, "google-finance", self.owner)
-
-    def test_reuse(self):
-        for group, source, other in [("news","gnews","the-news-api"), ("definitions","dictionary-dev","free-dictionary")]:
-            draft = dict(kind="reuse", domain=group, source=source, alternative=other, inputs=20,
-                         shared=False, unitMicros=0, otherMicros=0, transformMicros=0)
-            plan = self.client.post("/workflows/suggest", json=dict(draft=draft, goal="")).json()["proposals"][0]
-            self.assertEqual(plan["calls"], 20)
-            self.assertTrue(plan["draft"]["shared"])

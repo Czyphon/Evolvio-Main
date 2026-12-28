@@ -5,7 +5,7 @@ export const share = (r: Rate) => (r.of ? r.count / r.of : 0)
 export const pct = (n: number, digits = 1) => `${(n * 100).toFixed(digits)}%`
 export const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 /** Prices per call are fractions of a cent, so they keep more digits. */
-export const price = (n: number) => (n >= 0.1 ? usd(n) : `$${n.toFixed(4).replace(/0$/, '')}`)
+export const price = (n: number) => (n === 0 ? '$0' : n >= 0.1 ? usd(n) : `$${n.toFixed(4).replace(/0$/, '')}`)
 export const ms = (n: number | null) => (n === null ? 'No data' : n >= 1000 ? `${Number((n / 1000).toFixed(2))}\u00a0s` : `${Math.round(n)}\u00a0ms`)
 export const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 export const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`

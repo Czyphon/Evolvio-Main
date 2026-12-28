@@ -1,0 +1,178 @@
+/* The landing page. The live graph is the picture, and everything else keeps quiet around it. */
+/* The colors the living gradient mixes, from the brand's own teal and deep blue. */
+.site {
+  --wide: min(72rem, 100% - 3rem);
+  --g0: light-dark(#f7fbfd, #0a0f18);
+  --g1: light-dark(#d3ecf4, #0a2740);
+  --g2: light-dark(#b9d3fb, #0c3f86);
+  --g3: light-dark(#93ecdc, #03b3a5);
+  font-size: 1rem;
+  overflow-x: clip;
+}
+.site-top, .sheet > *, .finale > div:last-of-type, .finale > p { width: var(--wide); margin-inline: auto; }
+.site .button.primary { background: linear-gradient(100deg in oklab, #2af5d6, #00d1b4 48%, #19b9d4); background-size: 160% 100%; transition: background-position 320ms var(--ease); }
+.site .button.primary:hover:not(:disabled) { background: linear-gradient(100deg in oklab, #2af5d6, #00d1b4 48%, #19b9d4); background-size: 160% 100%; background-position: 100% 0; }
+.gradient { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: radial-gradient(90% 80% at 80% 100% in oklab, var(--g3), transparent 60%), radial-gradient(80% 90% at 10% 0% in oklab, var(--g2), transparent 65%), linear-gradient(160deg in oklab, var(--g0), var(--g1)); }
+.gradient canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 900ms ease; }
+.gradient canvas[data-ready] { opacity: 1; }
+
+/* ---------------------------------------------------------------- The opening */
+
+.intro { position: relative; height: 400svh; margin-top: -4.25rem; }
+.intro .pin { position: sticky; top: 0; isolation: isolate; height: 100svh; overflow: hidden; transform: scale(calc(1 - var(--cover, 0) * 0.06)); border-radius: calc(var(--cover, 0) * 2rem); filter: brightness(calc(1 - var(--cover, 0) * 0.35)); }
+.parcels { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; transition: opacity 600ms ease; }
+.parcels[data-ready] { opacity: 1; }
+.beat { position: absolute; inset-inline: clamp(1.25rem, 4vw, 4rem); opacity: 0; pointer-events: none; transition: opacity 260ms ease; }
+.beat.now { opacity: 1; transition-delay: 60ms; }
+.intro .beat h2 { font-size: clamp(3rem, 8vw, 9.6rem); font-stretch: 125%; font-weight: 700; line-height: 0.92; letter-spacing: -0.045em; text-wrap: nowrap; }
+.beat h2 span { display: inline-block; overflow: hidden; padding: 0.06em 0.04em 0.14em; margin: -0.06em -0.04em -0.14em; vertical-align: bottom; white-space: pre; }
+.beat h2 i { display: inline-block; font-style: normal; transform: translateY(105%); transition: transform 620ms var(--ease); }
+.beat.now h2 i { transform: none; }
+.beat p { max-width: 34ch; margin-top: 1.2rem; color: var(--text); font-size: clamp(1.05rem, 1.5vw, 1.4rem); line-height: 1.4; }
+.beat:nth-child(1) { top: 16svh; bottom: 13svh; display: flex; flex-direction: column; justify-content: space-between; }
+.beat:nth-child(1) p { order: -1; max-width: 23ch; margin: 0; }
+.beat:nth-child(2) { top: 15svh; }
+.beat:nth-child(3) { top: 15svh; }
+.intro .beat:nth-child(n+2) h2 { font-size: clamp(3rem, 7.4vw, 8.6rem); }
+.cue { position: absolute; inset-inline: clamp(1.25rem, 4vw, 4rem); bottom: 4svh; display: flex; align-items: center; gap: 1.5rem; font-size: 0.875rem; }
+.cue button { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; padding: 0; border: 0; background: none; font-weight: 600; }
+.cue button svg { animation: nudge 1.8s var(--ease) infinite; }
+@keyframes nudge { 50% { transform: translateY(4px); } }
+.cue ol { display: flex; gap: 0.4rem; margin-right: auto; }
+.cue li { width: 1.75rem; height: 3px; border-radius: 2px; background: color-mix(in oklab, var(--text) 22%, transparent); transition: background-color 240ms ease; }
+.cue li[data-on] { background: var(--go); }
+.cue a { color: var(--text-2); }
+.intro.still { height: auto; padding: 9rem 0 6rem; isolation: isolate; }
+.intro-still { width: var(--wide); margin-inline: auto; }
+.intro-still h2 { max-width: 14ch; font-size: clamp(2.5rem, 6vw, 4.5rem); font-stretch: 118%; line-height: 1; letter-spacing: -0.035em; }
+.intro-still p { max-width: 56ch; margin-top: 1rem; }
+.intro-still ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; margin-top: 2.5rem; }
+.intro-still li { display: grid; gap: 0.3rem; padding: 1.1rem; border: 1px solid var(--line); border-radius: var(--r-float); background: var(--bg); }
+.intro-still li[data-good] { border-color: var(--go); }
+.intro-still li span { display: flex; align-items: center; gap: 0.5rem; color: var(--text-2); font-size: 0.875rem; }
+.intro-still li strong { font-size: 2rem; letter-spacing: -0.03em; }
+
+/* The page itself arrives over the opening, like a sheet of paper. */
+.sheet { position: relative; isolation: isolate; z-index: 2; margin-top: -100svh; padding-top: 1px; border-radius: 2rem 2rem 0 0; background: var(--bg); box-shadow: 0 -30px 80px light-dark(rgb(14 22 36 / 0.16), rgb(0 0 0 / 0.6)); }
+.sheet::before { content: ''; position: absolute; inset: 0 0 auto; z-index: -1; height: 46rem; border-radius: inherit; background: radial-gradient(60% 70% at 78% 8% in oklab, color-mix(in oklab, var(--g3) 34%, transparent), transparent), radial-gradient(50% 60% at 12% 0% in oklab, color-mix(in oklab, var(--g2) 38%, transparent), transparent); mask: linear-gradient(#000, transparent); pointer-events: none; }
+.intro.still + .sheet { margin-top: -2rem; }
+.site h2 { font-size: 1.5rem; letter-spacing: -0.018em; }
+.site p { color: var(--text-2); }
+.site-top { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 2rem; min-height: 4.25rem; padding-block: 0.75rem; }
+/* Glass that fades out downward, so nothing has a hard edge. */
+.site-top::before { content: ''; position: absolute; inset: 0 calc(50% - 50vw) -1.5rem; z-index: -1; backdrop-filter: blur(14px) saturate(1.3); mask: linear-gradient(#000 45%, transparent); pointer-events: none; }
+.site-top .wordmark { height: 1.5rem; }
+.site-top nav { display: flex; gap: 1.4rem; margin-right: auto; font-size: 0.875rem; }
+.site-top nav a { color: var(--text-2); font-weight: 500; text-decoration: none; }
+.site-top nav a:hover { color: var(--text); }
+.site-actions { display: flex; align-items: center; gap: 0.6rem; }
+.hero { display: grid; gap: 1.1rem; padding-block: clamp(3rem, 9vh, 6rem) clamp(2rem, 5vh, 3.25rem); }
+.hero h1 { font-size: clamp(2.5rem, 6vw, 4.25rem); font-stretch: 108%; line-height: 1.02; letter-spacing: -0.035em; }
+.hero p { max-width: 54ch; font-size: 1.125rem; line-height: 1.5; }
+.hero .button-row { margin-top: 0.4rem; }
+
+.live { position: relative; border-radius: var(--r-float); background: var(--bg); box-shadow: 0 24px 70px -30px light-dark(rgb(3 113 131 / 0.45), rgb(0 209 180 / 0.35)); }
+.live::before { content: ''; position: absolute; inset: -1px; z-index: 5; padding: 1px; border-radius: inherit; background: linear-gradient(120deg in oklab, var(--g3), var(--line) 30%, var(--line) 62%, var(--g2)); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
+.live-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 2.5rem; padding: 0.9rem 1.25rem; border-bottom: 1px solid var(--line); }
+.live-bar label { flex: 0 1 22rem; font-size: 0.9375rem; font-weight: 500; }
+.live-bar output { color: var(--go); font-weight: 600; font-variant-numeric: tabular-nums; }
+.live-bar p { display: flex; align-items: baseline; gap: 0.45rem; font-size: 0.875rem; }
+.live-bar p strong { color: var(--text); font-size: 1.375rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.live-graph { height: 27rem; }
+.live figcaption { min-height: 0; margin: 0; padding: 0.7rem 1.25rem; border-top: 1px solid var(--line); }
+
+.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 4rem; padding-top: 7rem; }
+.ways > h2 { grid-column: 1 / -1; }
+.ways article { display: grid; grid-template-rows: auto auto 1fr auto; align-content: start; justify-items: start; gap: 0.75rem; }
+.ways h3 { font-size: 1.0625rem; }
+.ways :is(.rail, table) { width: 100%; margin-block: 0.75rem; }
+.ways .rail > li { padding-bottom: 0.85rem; }
+.ways .rail h2 { font-size: 0.9375rem; letter-spacing: 0; }
+.ways .database th > .cells { display: grid; max-width: 15rem; margin-top: 0.45rem; }
+.ways tbody tr:first-child .cells i { --line-color: var(--mark); }
+.fails { display: grid; gap: 0.75rem; padding-top: 7rem; }
+.fails table { margin-top: 0.5rem; font-size: 0.9375rem; }
+.fails td { padding-block: 0.8rem; }
+.how { padding-top: 7rem; }
+.how ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem; margin-top: 1.75rem; }
+.how li { position: relative; padding-top: 1.6rem; }
+/* The steps are joined the way everything else here is. */
+.how li::before { content: ''; position: absolute; left: 0; top: 0.2rem; width: 9px; height: 9px; border-radius: 50%; background: var(--go); }
+.how li:not(:last-child)::after { content: ''; position: absolute; left: 9px; right: -2rem; top: calc(0.2rem + 3.75px); height: 1.5px; background: linear-gradient(90deg in oklab, var(--go), var(--mark)); transform-origin: 0 0; }
+.how h3 { margin-bottom: 0.3rem; font-size: 0.9375rem; }
+.how p { font-size: 0.9375rem; }
+.questions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 1.5rem 4rem; padding-block: 7rem; }
+.questions details { border-bottom: 1px solid var(--line); }
+.questions summary { display: flex; justify-content: space-between; gap: 1rem; padding-block: 0.85rem; font-weight: 500; list-style: none; cursor: pointer; }
+.questions summary::-webkit-details-marker { display: none; }
+.questions summary::after { content: ''; flex: none; width: 0.45rem; height: 0.45rem; margin-top: 0.4rem; border: solid var(--text-3); border-width: 0 1.5px 1.5px 0; rotate: 45deg; transition: rotate 160ms var(--ease); }
+.questions [open] summary::after { rotate: 225deg; }
+.questions details p { padding-bottom: 1rem; }
+
+/* ---------------------------------------------------------------- Who would you call? */
+
+.sheet > .judge { position: relative; isolation: isolate; width: 100%; min-height: 46rem; margin-top: 7rem; overflow: hidden; background: linear-gradient(180deg in oklab, var(--bg), var(--g1) 45%, var(--bg)); transition: background-color 400ms ease; }
+.judge > canvas { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+.judge::before { content: ''; position: absolute; inset: 0; z-index: -2; background: radial-gradient(46% 60% at 28% 55% in oklab, color-mix(in oklab, var(--g3) 55%, transparent), transparent); opacity: 0.25; transition: opacity 700ms ease; }
+.judge.alarm::before { opacity: 1; }
+.judge-grid { display: grid; align-content: center; width: var(--wide); min-height: 46rem; margin-inline: auto; padding-block: 4rem; }
+.judge-grid > div { width: min(44%, 32rem); margin-left: auto; }
+.site .judge h2 { font-size: clamp(2.2rem, 4.6vw, 3.6rem); font-stretch: 115%; line-height: 1; letter-spacing: -0.035em; }
+.update { display: grid; align-content: start; gap: 0.35rem; min-height: 14rem; margin-top: 1.75rem; }
+.update-count { color: var(--text-3); font-size: 0.875rem; }
+.update h3 { font-size: 1.375rem; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.reveal { display: grid; gap: 0.4rem; margin-top: 0.75rem; }
+.reveal strong { color: var(--text); font-size: 1.125rem; }
+.judge .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.judge .did { padding-left: 1.1rem; list-style: disc; }
+
+.finale { position: relative; z-index: 2; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; gap: 4rem; min-height: 78svh; padding-block: 16svh 1.75rem; }
+.site .finale h2 { max-width: 11ch; font-size: clamp(2.8rem, 8vw, 7.5rem); font-stretch: 122%; font-weight: 700; line-height: 0.94; letter-spacing: -0.045em; }
+.finale .button-row { margin-top: 2rem; }
+.finale > p { max-width: none; font-size: 0.875rem; }
+
+/* ---------------------------------------------------------------- A port for a pointer */
+
+:root[data-pointer]:not([data-pointer='native']) .site, :root[data-pointer]:not([data-pointer='native']) .site * { cursor: none !important; }
+.cursor { position: fixed; inset: 0; z-index: 20; pointer-events: none; transition: opacity 160ms ease; }
+:root[data-pointer='native'] .cursor { opacity: 0; }
+.cursor-dot { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; }
+.cursor-dot::before { content: ''; position: absolute; inset: 0; border-radius: 50%; outline: 2px solid color-mix(in oklab, var(--bg) 70%, transparent); background: var(--go); box-shadow: 0 0 14px color-mix(in oklab, var(--mark) 70%, transparent); transition: transform 180ms var(--ease); }
+:root[data-pointer='press'] .cursor-dot::before { transform: scale(0.75); }
+:root[data-pressed] .cursor-dot::before { transform: scale(1.7); }
+.cursor-ring { position: absolute; left: 0; top: 0; display: grid; place-items: center; border: 1.5px solid color-mix(in oklab, var(--go) 70%, transparent); transition: background-color 200ms ease, border-color 200ms ease; }
+:root[data-pointer='press'] .cursor-ring { border-color: var(--go); background: color-mix(in oklab, var(--mark) 12%, transparent); }
+
+/* Things settle into place as they scroll in, where the browser can tie that to scrolling itself. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .live { animation: settle linear both; animation-timeline: view(); animation-range: entry 0% entry 85%; }
+    .how li:not(:last-child)::after { animation: draw linear both; animation-timeline: view(); animation-range: entry 60% cover 42%; }
+    .finale h2 { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+  }
+}
+@keyframes settle { from { transform: perspective(1600px) rotateX(16deg) translateY(3rem) scale(0.94); } to { transform: none; } }
+@keyframes draw { from { transform: scaleX(0); } }
+@keyframes rise { from { transform: translateY(5rem); opacity: 0; } }
+
+@media (max-width: 860px) {
+  .site { --wide: calc(100% - 2.5rem); }
+  .site-top nav { display: none; }
+  .intro .beat:nth-child(n) h2 { font-size: clamp(2.9rem, 14.5vw, 5.5rem); text-wrap: balance; }
+  .beat:nth-child(1) { justify-content: flex-end; }
+  .beat:nth-child(1) p { order: 0; max-width: 30ch; margin-top: 0.9rem; }
+  .beat:nth-child(n+2) { top: 11svh; }
+  .beat p { max-width: 30ch; }
+  .cue ol { display: none; }
+  .cue { justify-content: space-between; }
+  .judge-grid { align-content: start; min-height: 58rem; padding-top: 2.5rem; }
+  .judge-grid > div { width: auto; }
+  .finale { min-height: 60svh; }
+  .site-top { justify-content: space-between; }
+  .ways, .questions { grid-template-columns: minmax(0, 1fr); }
+  .ways, .fails, .how { padding-top: 4.5rem; }
+  .how ol { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .how li { padding: 0 0 1.4rem 1.6rem; }
+  .how li:not(:last-child)::after { left: 3.75px; right: auto; top: 0.8rem; bottom: -0.2rem; width: 1.5px; height: auto; }
+}
+@media (max-width: 460px) { .site-actions .segments { display: none; } }

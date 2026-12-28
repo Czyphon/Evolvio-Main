@@ -18,7 +18,7 @@ class Goal(Model):
     minUsable: float = Field(gt=0, le=1)
     maxCostPer1k: float | None = Field(ge=0, le=10**9)
     deadlineMs: int | None = Field(gt=0, le=10**8)
-    allowed: list[str] = Field(min_length=1, max_length=3)
+    allowed: list[str] = Field(min_length=1, max_length=25)
     maxCalls: Literal[1, 2]
 
     def check(self, ids):
@@ -46,12 +46,12 @@ class Input(Model):
 class Evaluation(Model):
     name: str = Field(min_length=1, max_length=80)
     useCase: str = Field(max_length=300)
-    providerIds: list[str] = Field(min_length=2, max_length=3)
+    providerIds: list[str] = Field(min_length=2, max_length=25)
     monthlyInputs: int = Field(ge=1, le=10**9)
     segmentBy: str | None
     fields: list[Rule] = Field(min_length=1, max_length=5)
     acceptance: Literal["checks", "checks_and_truth"]
-    cases: list[Input] = Field(min_length=1, max_length=1000)
+    cases: list[Input] = Field(min_length=1, max_length=3000)
     splitBy: Literal["entity", "time"]
     holdoutShare: float = Field(ge=0, le=0.5)
     goal: Goal
@@ -67,7 +67,7 @@ def freeze(request, available):
     by_id = {p["id"]: p for p in available}
     ids = request.providerIds
     request.goal.check(ids)
-    require(len(set(ids)) == len(ids) and all(i in by_id for i in ids), "Choose two or three distinct live APIs.")
+    require(len(set(ids)) == len(ids) and all(i in by_id for i in ids), "Choose distinct live APIs.")
     selected = [by_id[i] for i in ids]
     group = selected[0]["workload"]
     require(all(p["workload"] == group for p in selected), "Choose providers for the same workload.")
@@ -110,7 +110,7 @@ def freeze(request, available):
         unique[key] = case
         case_ids.add(case.id)
         groups[case.segment].append(case)
-    require(len(groups) <= 5 and (len(groups) == 1 or request.segmentBy), "Use up to five labeled segments.")
+    require(len(groups) <= 8 and (len(groups) == 1 or request.segmentBy), "Use up to eight labeled segments.")
     records, segments, preview = [], [], []
     for index, (label, rows) in enumerate(groups.items()):
         sid = f"s{index+1}"

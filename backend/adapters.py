@@ -105,7 +105,54 @@ def providers(db, user, catalog):
                            mapping={k: v for k, v in zip(GROUPS[group][2], paths) if v}, mappingVersion=1,
                            apiVersion=LIBRARY_VERSIONS.get(pid, "catalog-v1"), workload=group, credential="not_needed" if auth == "none" else
                            "set" if key and key["ciphertext"] else "missing") | config)
+    if own_apis():
+        result.extend(own | dict(credential="not_needed" if own["auth"] == "none" else "set" if (db.get(user, "keys", own["id"], True) or {}).get("ciphertext") else "missing")
+                      | (db.get(user, "settings", own["id"], True) or {}) for own in db.all(user, "own"))
     return result
+
+
+def own_apis():
+    """People may point this at any address, so it stays off where strangers can reach it."""
+    return os.getenv("EVOLVIO_LOCAL_DEV") == "1" or os.getenv("EVOLVIO_OWN_APIS") == "1"
+
+
+HOLE = re.compile(r"\{(\w+)\}")
+# Headers a person can't set, because they would change where a request goes or who it seems to be from.
+RESERVED = {"host", "content-length", "transfer-encoding", "connection", "cookie", "accept-encoding", "user-agent", "upgrade", "te", "trailer"}
+
+
+def check_own(draft):
+    """A read-only https request to a public host, with this workload's inputs in its path or query."""
+    group = draft["workload"]
+    require(group in GROUPS, "Choose what kind of data this API gives.")
+    lookups, allowed = GROUPS[group][1], {f["id"]: f for f in fields(group)}
+    holes = HOLE.findall(draft["endpoint"])
+    plain = HOLE.sub("x", draft["endpoint"])
+    try:
+        url = httpx.URL(plain)
+    except (httpx.InvalidURL, ValueError):
+        require(False, "Enter a full address, starting with https://.")
+    require(url.scheme == "https" and url.host and not url.userinfo and url.port in (None, 443) and not url.fragment and not set(plain) & set("{}\\ \t\r\n"),
+            "Use a plain https:// address, without a user name, port or fragment.")
+    require("{" not in draft["endpoint"].split("/", 3)[2], "Put the changing parts after the host name.")
+    require(holes and set(holes) <= set(lookups), "Mark where the input goes with braces. This kind of data has " + " and ".join("{" + k + "}" for k in lookups) + ".")
+    require(draft["auth"] in ("none", "bearer") or (re.fullmatch(r"[A-Za-z0-9_-]{1,60}", draft["authName"]) and draft["authName"].lower() not in RESERVED),
+            "Enter the name of the header or parameter that takes the key.")
+    require(set(draft["mapping"]) <= set(allowed) and all(re.fullmatch(r"[A-Za-z0-9_. -]{1,100}", v) for v in draft["mapping"].values()), "Check the response field paths.")
+    require(all(k in draft["mapping"] for k, f in allowed.items() if f["required"]), "Say where the " + next(k for k, f in allowed.items() if f["required"]) + " is in the response.")
+
+
+def paths_in(doc, prefix=""):
+    """Every place in a response that holds a plain value."""
+    if not isinstance(doc, (dict, list)):
+        return [prefix] if prefix else []
+    items = doc.items() if isinstance(doc, dict) else enumerate(doc[:3])
+    found = []
+    for key, value in items:
+        found += paths_in(value, f"{prefix}.{key}" if prefix else str(key))
+        if len(found) >= 60:
+            break
+    return found[:60]
 
 
 LIBRARY_VERSIONS = {"yahoo-finance": "yfinance 1.9.0", "google-finance": "SerpApi 1.3.0 · Google Finance"}
@@ -165,6 +212,15 @@ def fetch(provider, inputs, secret):
         from .finance import lookup
         return lookup(pid, inputs, secret, provider["timeoutMs"] / 1000)
     values = {k: quote(v, safe="") for k, v in inputs.items()}
+    if provider.get("own"):
+        # Filled in by name only. A format string could reach into Python objects.
+        url = httpx.URL(HOLE.sub(lambda hole: values[hole[1]], provider["endpoint"]))
+        headers = {"User-Agent": "Evolvio/1.0 (matched API evaluation)", "Host": url.host, "Accept": "application/json", "Accept-Encoding": "identity"}
+        if secret and provider["auth"] == "query":
+            url = url.copy_add_param(provider["authName"], secret)
+        elif secret:
+            headers["Authorization" if provider["auth"] == "bearer" else provider["authName"]] = ("Bearer " if provider["auth"] == "bearer" else "") + secret
+        return get(url, headers, provider["timeoutMs"] / 1000)
     if "symbol" in values:
         values["symbol"] = inputs["symbol"].split(":")[0]
     if pid == "bitstamp":
@@ -182,12 +238,15 @@ def fetch(provider, inputs, secret):
     elif secret:
         url = url.copy_add_param(KEY_NAMES[pid], secret)
 
-    # Connect to a validated address, keeping the catalog host for TLS and HTTP.
+    return get(url, headers, provider["timeoutMs"] / 1000)
+
+
+def get(url, headers, timeout):
+    # Connect to a validated address, keeping the original host for TLS and HTTP.
     ips = [ip_address(item[4][0]) for item in socket.getaddrinfo(url.host, 443, type=socket.SOCK_STREAM)]
     if not ips or not all(ip.is_global and not ip.is_multicast for ip in ips):
         raise OSError()
     ip = min(ips, key=lambda address: address.version)
-    timeout = provider["timeoutMs"] / 1000
     deadline = time.monotonic() + timeout
     with httpx.Client(trust_env=False, timeout=timeout, follow_redirects=False) as client:
         with client.stream("GET", url.copy_with(host=str(ip)), headers=headers,
@@ -202,7 +261,12 @@ def fetch(provider, inputs, secret):
             return response.status_code, body.decode("utf-8-sig")
 
 
-def select(pid, inputs, body):
+def select(pid, inputs, body, own=False):
+    if own:
+        doc = json.loads(body)
+        if not isinstance(doc, (dict, list)):
+            raise ValueError()
+        return doc or None
     if pid in LIBRARY_VERSIONS:
         return body
     if pid == "ecb":
@@ -299,12 +363,16 @@ def read(row, path, key):
         return None
 
 
-def observe(p, case, spec, secret):
+def sample_input(group):
+    return dict(zip(GROUPS[group][1], GROUPS[group][3][0]))
+
+
+def observe(p, case, spec, secret, call=None):
     started, stamp, status, values = time.monotonic(), now(), None, {}
     try:
-        status, body = fetch(p, case["input"], secret)
+        status, body = (call or fetch)(p, case["input"], secret)
         if status == 200:
-            row = select(p["id"], case["input"], body)
+            row = select(p["id"], case["input"], body, bool(p.get("own")))
             result = "no_match" if row is None else "answered"
             if result == "answered":
                 values = {f["id"]: read(row, p["mapping"][f["id"]], f["id"]) if f["id"] in p["mapping"] else None

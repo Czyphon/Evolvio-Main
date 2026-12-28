@@ -23,7 +23,7 @@ function Tag({ answer, look }: { answer: Answer; look: (typeof LOOKS)[number] })
   return (
     <div className="tag-hang" aria-hidden="true">
       <div className="paper-tag">
-        <Wordmark dark />
+        <Wordmark />
         <p><b>{answer.name}</b>{answer.about}</p>
         <strong className={`stamp ${look.stamp}`}>{look.word}</strong>
         <div className="ticks">{Array.from({ length: 10 }, (_, n) => <i key={n} style={{ '--on': pct(clamp(answer.share * 10 - n)) } as CSSProperties} />)}</div>

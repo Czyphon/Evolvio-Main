@@ -8,7 +8,7 @@ import { createFakeApis } from '../dummy/server/fakes.ts'
 import { createLiveRunner } from '../dummy/server/live.ts'
 import { SEEDS } from '../dummy/seeds.ts'
 import { createService } from '../dummy/service.ts'
-import { Cases, Evaluation, isActive, Optimization, Policy, Run, type Backend, type ProviderDraft } from '../src/backend/contract.ts'
+import { Additions, Cases, Evaluation, isActive, Optimization, Policy, Run, type Backend, type ProviderDraft } from '../src/backend/contract.ts'
 import { createHttpBackend } from '../src/backend/http.ts'
 import { parseBackendUrl } from '../src/backend/index.ts'
 import { createSampleBackend } from '../src/backend/sample.ts'
@@ -130,6 +130,42 @@ describe.each(adapters)('$name adapter', ({ name, make }) => {
     expect(added).toMatchObject({ name: 'Quillgate', credential: 'set' })
     expect(JSON.stringify([added, tried, await backend.listProviders()])).not.toContain('made-up-key')
     await expect(backend.addProvider(draft)).rejects.toThrow(/already a provider/)
+  })
+
+  it('benchmarks one more provider on a finished run, and keeps the run as it was', async () => {
+    const { id } = await backend.createEvaluation(PROJECT, { ...small, name: 'Room for one more', providerIds: ['larkfield', 'ternway'], goal: { ...small.goal, allowed: ['larkfield', 'ternway'] } })
+    const base = await finish((await backend.startRun(id, 20)).id), before = await backend.getRun(base.id)
+    expect(Additions.parse(await backend.getAdditions(base.id))).toMatchObject({ providers: [], running: null, benchmark: { inputs: base.benchmark!.inputs } })
+    await expect(backend.addToRun(base.id, 'larkfield', 5)).rejects.toThrow(/already been benchmarked/)
+    const one = await backend.addToRun(base.id, 'mossbank', 20)
+    expect((await backend.getAdditions(base.id)).running?.id ?? one.id).toBe(one.id)
+    expect(await finish(one.id)).toMatchObject({ status: 'done', progress: { callsDone: 240 } })
+
+    const more = Additions.parse(await backend.getAdditions(base.id))
+    expect(more.providers.map((p) => p.id)).toEqual(['mossbank'])
+    // The same inputs, so every pair is a fair comparison, and nothing set aside has leaked.
+    expect(more.benchmark!.inputs).toBe(base.benchmark!.inputs)
+    expect(more.benchmark!.recovery).toHaveLength(6)
+    expect(more.cases.every((c) => c.split === 'training' && c.observations.length === 3)).toBe(true)
+    expect(await backend.getRun(base.id)).toEqual(before)
+    expect((await backend.listEvaluations(PROJECT)).map((e) => e.name)).not.toContain('Mossbank')
+
+    // Kept as an evaluation of its own, from what was recorded, with its unseen inputs still unseen.
+    const next = Evaluation.parse(await backend.branch(base.id, ['larkfield', 'mossbank'])), run = await backend.getRun(next.runId!)
+    expect(next.spec.providers.map((p) => p.id)).toEqual(['larkfield', 'mossbank'])
+    expect(run).toMatchObject({ status: 'done', progress: { callsDone: 480 } })
+    expect((await backend.getCases(run.id)).withheld).toBe(next.spec.holdout)
+    const goal = { ...next.spec.goal, minUsable: 0.6, maxCostPer1k: null }, routes = Object.fromEntries(next.spec.segments.map((s) => [s.id, { first: 'mossbank', then: 'larkfield' }]))
+    const { policy, segments } = await backend.optimize(run.id, { goal, save: true, routes })
+    expect(segments.map((s) => s.route)).toEqual(Object.values(routes))
+    expect((await backend.validatePolicy(policy!.id)).validation!.measured.usable.of).toBe(next.spec.holdout)
+    await expect(backend.optimize(run.id, { goal: { ...goal, minUsable: 1 }, save: true, routes })).rejects.toThrow(/doesn’t meet the goal/)
+  })
+
+  it('benchmarks one provider by itself', async () => {
+    const run = await finish((await backend.benchmarkAlone('ternway', 10)).id)
+    expect(run).toMatchObject({ status: 'done', benchmark: { setAside: 0, providers: [{ providerId: 'ternway' }] } })
+    expect((await backend.getAdditions(run.id)).benchmark!.providers).toHaveLength(1)
   })
 
   it('explains what is missing', async () => {

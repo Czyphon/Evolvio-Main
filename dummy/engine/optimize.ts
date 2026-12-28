@@ -91,7 +91,8 @@ export function exceedsCapacity(spec: Spec, cells: Replay[], selected: Route[]) 
   })
 }
 
-export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal): Found {
+/** The best route for a goal. With `chosenByHand`, everything is worked out for that route instead. */
+export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal, chosenByHand?: Routes): Found {
   // The set-aside inputs never get this far, so they can't influence the choice.
   const training = cases.filter((c) => c.split === 'training')
   const routes = routesFor(goal)
@@ -100,11 +101,48 @@ export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal): 
   const total = training.length
   const name = (id: string) => spec.providers.find((p) => p.id === id)!.name
 
-  // A choice is one route per segment, stored as digits of a number in base `routes.length`.
-  const size = routes.length ** groups.length
+  // Enumerate small spaces exactly. At 25 providers even two-call routes
+  // have 625 choices per segment. Never allocate their Cartesian product.
+  const combinations = routes.length ** groups.length, bounded = combinations > 60_000
+  const candidates: number[][] = [], indices = new Map<string, number>()
+  const index = (pick: number[]) => {
+    if (!bounded) return pick.reduce((sum, r, i) => sum + r * routes.length ** i, 0)
+    const key = pick.join(',')
+    if (!indices.has(key)) { indices.set(key, candidates.length); candidates.push(pick) }
+    return indices.get(key)!
+  }
+  const uniforms = routes.map((_, r) => index(groups.map(() => r)))
+  if (bounded) {
+    // Keep every uniform policy and vary one segment at a time around
+    // inexpensive, high-coverage and locally feasible policies.
+    for (const mode of ['cost', 'quality', 'target']) {
+      const seed = table.map(row => {
+        const score = row.map(cell => {
+          const ok = cell.usable >= cell.inputs * goal.minUsable &&
+            (!goal.deadlineMs || within(cell.times, goal.deadlineMs) >= ON_TIME * cell.inputs) &&
+            (goal.maxCostPer1k == null || cell.micros * 1000 <= toMicros(goal.maxCostPer1k) * cell.inputs)
+          return { ...cell, miss: mode === 'target' && !ok ? 1 : 0 }
+        })
+        return routes.map((_, r) => r).sort((a, b) => score[a].miss - score[b].miss ||
+          (mode === 'quality' ? score[b].usable - score[a].usable : score[a].micros - score[b].micros) ||
+          score[b].usable - score[a].usable || score[a].micros - score[b].micros)[0]
+      })
+      for (let s = 0; s < seed.length; s++) for (let r = 0; r < routes.length; r++) {
+        const pick = seed.slice()
+        pick[s] = r
+        index(pick)
+      }
+    }
+  }
+  const manual = chosenByHand && spec.segments.map(s => routes.findIndex(r =>
+    r.first === chosenByHand[s.id]?.first && r.then === chosenByHand[s.id]?.then))
+  if (manual?.includes(-1)) throw new RangeError('This route uses a provider or a second call the goal does not allow.')
+  const byHand = manual && index(manual)
+  const size = bounded ? candidates.length : combinations
   const usable = new Int32Array(size), micros = new Float64Array(size)
   const over = new Uint8Array(size)
   const each = (visit: (choice: number, pick: number[]) => void) => {
+    if (bounded) return candidates.forEach((pick, id) => visit(id, pick))
     const pick = groups.map(() => 0)
     for (let choice = 0; choice < size; choice++) {
       visit(choice, pick)
@@ -121,7 +159,7 @@ export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal): 
     each((choice, pick) => pick.forEach((r, s) => { count[choice] += cells[s][r] }))
     return count
   }
-  const digits = (choice: number) => groups.map((_, s) => Math.floor(choice / routes.length ** s) % routes.length)
+  const digits = (choice: number) => bounded ? candidates[choice] : groups.map((_, s) => Math.floor(choice / routes.length ** s) % routes.length)
   const describe = (choice: number): Candidate => {
     const pick = digits(choice)
     const measured = toMeasured(merge(pick.map((r, s) => table[s][r])), goal, spec.monthlyInputs)
@@ -152,7 +190,7 @@ export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal): 
   }
 
   const order = goal.objective === 'cost' ? cheaper : better
-  const chosen = pickBest(order, { usable: true, cost: true, time: onTime })
+  const chosen = byHand ?? pickBest(order, { usable: true, cost: true, time: onTime })
   // Nothing fits: show the most usable choice that keeps to the money and time limits.
   let shown = chosen
   if (shown < 0) shown = pickBest(better, { cost: true, time: onTime })
@@ -197,6 +235,7 @@ export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal): 
     const pct = (n: number) => `${Math.round((n / Math.max(1, cell.inputs)) * 100)}%`
     const reason = groups[i].length < MIN_SEGMENT ? `Only ${groups[i].length} inputs here, which is too few to choose a route.`
       : route.then ? `${name(route.first)} alone gives ${pct(alone.usable)}. Calling ${name(route.then)} when it fails the checks brings that to ${pct(cell.usable)}.`
+      : byHand !== undefined ? `${name(route.first)} alone gives ${pct(cell.usable)}.`
       : `${name(route.first)} alone gives ${pct(cell.usable)}. ${goal.maxCalls === 1 ? 'Second calls are turned off.' : 'A second call isn’t needed to meet the goal.'}`
     return {
       segmentId: s.id, inputs: cell.inputs, route, reason,
@@ -204,14 +243,15 @@ export function optimize(spec: Spec, cases: readonly CaseRecord[], goal: Goal): 
       fallback: route.then ? rate(cell.usedSecond, cell.inputs) : null,
     }
   })
-  const uniform = routes.map((_, r) => describe(groups.reduce((sum, _g, s) => sum + r * routes.length ** s, 0)))
+  const uniform = uniforms.map(describe)
   const warnings: string[] = []
+  if (bounded) warnings.push('This search compares every uniform route and a selection of segment combinations. Other combinations may perform better or meet limits these missed.')
   if (thin) warnings.push('At least one segment has too few inputs to choose a route for it. Add more inputs, or merge segments.')
   if (!spec.holdout) warnings.push('No inputs were set aside, so this route can’t be tested on unseen ones.')
 
   return {
     goal, best, segments, nearest, uniform, warnings,
-    status: thin ? 'not_enough_data' : chosen < 0 ? 'no_route' : 'route_found',
+    status: thin ? 'not_enough_data' : chosen < 0 || (byHand !== undefined && best.misses.length) ? 'no_route' : 'route_found',
     frontier: frontier.filter((c) => usable[c] > 0 || frontier.length === 1).map(describe),
     others: all.filter((_, i) => i % every === 0),
     compared: size,

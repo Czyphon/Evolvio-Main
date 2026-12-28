@@ -1,0 +1,83 @@
+/* Components and the connections between them. */
+.graph { position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: pan-y; user-select: none; cursor: grab; outline-offset: -2px; background: radial-gradient(circle, light-dark(#e3e9ef, #222b38) 1px, transparent 1.2px) var(--gx) var(--gy) / var(--grid) var(--grid); }
+.graph:active { cursor: grabbing; }
+.graph.dropping { box-shadow: inset 0 0 0 2px var(--go); }
+.graph-plane { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; }
+.graph:not([data-ready]) .graph-plane { opacity: 0; }
+.graph-wires { position: absolute; left: 0; top: 0; z-index: 1; overflow: visible; pointer-events: none; }
+.graph-heading { position: absolute; color: var(--text-3); font-size: 0.8125rem; }
+
+.component { position: absolute; z-index: 2; border: 1px solid var(--edge); border-radius: var(--r-card); background: var(--float); box-shadow: 0 1px 2px light-dark(rgb(14 22 36 / 0.05), rgb(0 0 0 / 0.25)); transition: opacity 160ms ease, border-color 120ms ease; }
+.component:hover { border-color: var(--text-3); }
+.component.picked { border-color: var(--go); box-shadow: 0 0 0 1px var(--go); }
+.component.off { z-index: 0; border-style: dashed; background: var(--bg); box-shadow: none; }
+.component.off > :is(.component-head, .component-row) { opacity: 0.55; }
+.component.fresh { border-color: var(--go); }
+.component.dim, .wire.dim, .wire-chip.dim { opacity: 0.25; }
+.component-head { display: flex; align-items: center; gap: 0.6rem; width: 100%; height: 52px; padding: 0 0.7rem; border: 0; border-radius: inherit; background: none; text-align: left; cursor: inherit; }
+.component-head:focus-visible { outline-offset: 1px; }
+.component-icon { display: grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--r); background: var(--hover); color: var(--text-2); }
+.component-icon .lucide { width: 0.95rem; height: 0.95rem; }
+.component-icon b { font-size: 0.8125rem; font-weight: 700; }
+.component[class*='line-'] .component-icon { background: color-mix(in srgb, var(--line-color) 16%, var(--float)); color: color-mix(in srgb, var(--line-color) 82%, var(--text)); }
+.component.kind-output:not(.off) .component-icon { background: var(--soft); color: var(--go); }
+.component-text { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
+.component-text :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.component-text strong { font-size: 0.8125rem; }
+.component-text small { color: var(--text-3); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.component.kind-note { border-color: transparent; background: var(--soft); box-shadow: none; }
+.component.kind-note:is(:hover, .picked) { border-color: var(--go); }
+.kind-note .component-head { height: 100%; padding: 0.7rem 0.8rem; align-items: flex-start; }
+.component-words { color: var(--text); font-size: 0.8125rem; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.component-flag { color: var(--go); }
+.component-tag { flex: none; padding: 0 0.35rem; border: 1px dashed var(--text-3); border-radius: 4px; color: var(--text-2); font-size: 0.6875rem; font-style: normal; line-height: 1.5; }
+.component.problem .component-flag { color: var(--text); }
+.component-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; max-width: none; height: 26px; padding: 0 0.7rem; color: var(--text-2); font-size: 0.75rem; }
+.component-row:nth-of-type(1) { border-top: 1px solid var(--line); }
+.component-row span:last-child { display: flex; flex: 1; justify-content: space-between; gap: 0.5rem; }
+.component-row b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* The dot is small, but the area that takes a finger is not. */
+.port { position: absolute; z-index: 3; display: grid; place-items: center; width: 24px; height: 24px; margin-top: -13px; padding: 0; border: 0; border-radius: 50%; background: none; }
+.port.in { left: -13px; }
+.port.out { right: -13px; }
+.port::before { content: ''; width: 9px; height: 9px; border: 1.5px solid var(--text-3); border-radius: 50%; background: var(--bg); transition: width 120ms var(--ease), height 120ms var(--ease); }
+.port.used::before { border-color: var(--go); background: var(--go); }
+.component.off .port::before { border-color: var(--edge); background: var(--bg); }
+button.port.out { cursor: crosshair; touch-action: none; }
+button.port.out:hover::before, .port[aria-pressed='true']::before { width: 13px; height: 13px; border-color: var(--go); background: var(--mark); }
+.linking .port.in:not(.open)::before { opacity: 0.35; }
+.port.open { cursor: pointer; }
+.port.open::before { width: 13px; height: 13px; border: 2px solid var(--go); background: var(--soft); }
+.port.open.over::before { background: var(--mark); }
+
+.wire path { fill: none; stroke: var(--go); stroke-width: 1.75; transition: stroke 160ms ease; }
+.wire.retry path { stroke-dasharray: 5 4; }
+.wire.off path { stroke: var(--line); stroke-width: 1.25; }
+.wire.off.lit path { stroke: var(--text-3); }
+.wire.problem path { stroke: var(--text-2); stroke-dasharray: 2 4; }
+.wire.gone path { stroke: var(--text-3); stroke-width: 1.25; stroke-dasharray: 2 5; }
+.wire.fresh path, .wire.picked path { stroke-width: 2.75; }
+.wire.lit:not(.off) path { stroke-width: 2.25; stroke-dasharray: 6 5; animation: flow 900ms linear infinite; }
+.wire .hit { stroke: transparent !important; stroke-width: 16 !important; stroke-dasharray: none !important; pointer-events: stroke; cursor: pointer; animation: none !important; }
+.wire-preview { fill: none; stroke: var(--go); stroke-width: 1.75; stroke-dasharray: 5 4; }
+@keyframes flow { to { stroke-dashoffset: -11; } }
+.wire-chip { position: absolute; z-index: 3; display: inline-flex; align-items: center; transform: translate(-50%, -50%); border: 1px solid var(--line); border-radius: 99px; background: var(--float); color: var(--text-2); font-size: 0.6875rem; font-variant-numeric: tabular-nums; line-height: 1.5; white-space: nowrap; }
+span.wire-chip:not(:has(button)) { padding: 0 0.4rem; }
+.wire-chip button { display: grid; place-items: center; min-height: 1.125rem; padding: 0 0.4rem; border: 0; border-radius: 99px; background: none; }
+.wire-chip button:hover { color: var(--text); }
+.wire-chip .lucide { width: 0.75rem; height: 0.75rem; }
+.wire-chip.bare { opacity: 0; }
+.wire-chip.bare i { width: 6px; height: 6px; border-radius: 50%; background: var(--go); }
+.wire-chip:is(.near, .picked, :focus-within) { opacity: 1; border-color: var(--go); }
+
+.graph-tools { position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 4; display: flex; gap: 1px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--float); cursor: default; }
+.switch { display: inline-flex; align-items: center; gap: 0.45rem; margin-left: 2px; padding: 0 0.5rem; border: 0; border-left: 1px solid var(--line); background: none; color: var(--text-2); font-size: 0.8125rem; white-space: nowrap; }
+.switch:hover { color: var(--text); }
+.switch i { position: relative; width: 1.625rem; height: 0.9375rem; border-radius: 99px; background: var(--text-3); transition: background-color 140ms ease; }
+.switch i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 0.6875rem; height: 0.6875rem; border-radius: 50%; background: #fff; transition: transform 140ms var(--ease); }
+.switch[aria-checked='true'] i { background: var(--go); }
+.switch[aria-checked='true'] i::after { transform: translateX(0.6875rem); }
+.graph-said { position: absolute; left: 50%; bottom: 0.85rem; z-index: 4; transform: translateX(-50%); max-width: min(26rem, 60%); padding: 0.25rem 0.7rem; border-radius: 99px; background: var(--text); color: var(--bg); font-size: 0.8125rem; opacity: 0; pointer-events: none; transition: opacity 140ms ease; }
+.graph-said[data-shown] { opacity: 1; }
+@media (max-width: 640px) { .graph-said { bottom: 3.6rem; max-width: 90%; } }

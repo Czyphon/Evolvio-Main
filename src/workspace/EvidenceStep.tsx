@@ -8,6 +8,8 @@ import { ATTEMPT_TEXT, day, ms, num, OUTCOME_TEXT, pct, plural, price, share, si
 import { Block, Failure, Loading, ProviderName, RateView } from '../ui/bits.tsx'
 import { RouteLine } from '../ui/RouteLine.tsx'
 import { routeText, slotsOf } from '../ui/slots.ts'
+import { handoff } from '../handoff.ts'
+import { CopyButton } from './AgentsScreen.tsx'
 import { useAction, useLoad, useWorkspace, type Followed } from './hooks.ts'
 import { NextStep, NotYet } from './next.tsx'
 import { goalText } from './SetupStep.tsx'
@@ -80,7 +82,8 @@ function Frozen({ id, status, evaluation, run, reload }: { id: string; status: s
         </dl>
       </Block>
       <Block title="The policy">
-        <p>The route as a file, for whoever builds it into your system.</p>
+        <p>The route as a file, for whoever builds it into your system. The brief adds the requests, the checks and what to do when one fails, in words a coding agent can follow.</p>
+        <CopyButton text={handoff(evaluation, policy)} label="Copy a brief for your coding agent" />
         <details className="fold"><summary>Policy file</summary><pre tabIndex={0}>{JSON.stringify(policy.document, null, 2)}</pre></details>
         <Downloads evaluation={evaluation} run={run} policy={policy} />
       </Block>
@@ -190,6 +193,7 @@ function CaseRow({ c, spec, open, onToggle }: { c: CaseRecord; spec: Spec; open:
       {open && (
         <tr className="detail">
           <td colSpan={2 + spec.providers.length}>
+            <div>
             <p>Sent {Object.entries(c.input).map(([k, v]) => `${k} “${v}”`).join(', ')}. Used to {c.split === 'training' ? 'choose' : 'test'} the route.</p>
             {c.input.word && <Attribution word={c.input.word} />}
             <table className="database">
@@ -205,6 +209,7 @@ function CaseRow({ c, spec, open, onToggle }: { c: CaseRecord; spec: Spec; open:
                 </tr>
               </tbody>
             </table>
+            </div>
           </td>
         </tr>
       )}

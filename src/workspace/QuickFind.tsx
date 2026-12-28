@@ -7,7 +7,9 @@ import { useProject, useWorkspace } from './hooks.ts'
 
 const PAGES = [
   { name: 'New evaluation', detail: 'Page', href: '/app/new' }, { name: 'Evaluations', detail: 'Page', href: '/app' },
-  { name: 'Providers', detail: 'Page', href: '/app/providers' }, { name: 'Connection', detail: 'Page', href: '/app/connection' },
+  { name: 'Workflows', detail: 'Page', href: '/app/workflows' }, { name: 'Providers', detail: 'Page', href: '/app/providers' },
+  { name: 'Agent', detail: 'Page', href: '/app/assistant' }, { name: 'Connect an agent', detail: 'Page', href: '/app/agents' },
+  { name: 'Guided view', detail: 'Page', href: '/app/guide' }, { name: 'Connection', detail: 'Page', href: '/app/connection' },
 ]
 
 export function QuickFind({ onClose }: { onClose: () => void }) {

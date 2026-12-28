@@ -16,7 +16,7 @@ const squares = (spots: { x: number; y: number }[], r: number) => spots.map(({ x
 export function MatchedField({ cases, spec, onOpen }: { cases: CaseRecord[]; spec: Spec; onOpen: (id: string) => void }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [at, setAt] = useState<number>()
-  const across = width > 900 ? spec.providers.length : width > 560 ? Math.min(2, spec.providers.length) : 1
+  const across = width > 900 ? Math.min(3, spec.providers.length) : width > 560 ? Math.min(2, spec.providers.length) : 1
   const panel = Math.max(200, (width - (across - 1) * 40) / across)
   const pitch = 13, cols = Math.floor(panel / pitch)
 

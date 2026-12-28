@@ -4,6 +4,7 @@ import { createHttpBackend } from '../backend/http.ts'
 import { parseBackendUrl, type Info } from '../backend/index.ts'
 import { Failure } from '../ui/bits.tsx'
 import { useAction, useWorkspace } from './hooks.ts'
+import { Bar } from './Bar.tsx'
 import { ClearWorkspace } from './Studio.tsx'
 
 /** Chooses which adapter the workspace uses. It has to work when the current backend doesn't. */
@@ -16,13 +17,14 @@ export function ConnectionScreen() {
   const ready = tested && tested.url === url
   const test = (e: FormEvent) => { e.preventDefault(); if (url) act(async () => { setTested(undefined); setTested({ url, info: await createHttpBackend(url).info() }) }) }
   return (
-    <div className="page">
-      <h1>Connection</h1>
+    <>
+    <Bar title="Connection" />
+    <div className="page narrow">
       <p>Every screen works the same way with any backend that follows the contract in API.md.</p>
-      <fieldset className="picker spaced">
+      <fieldset className="picker">
         <legend className="sr-only">Where data comes from</legend>
         <label className="choice"><input type="radio" name="kind" checked={kind === 'studio'} onChange={() => setKind('studio')} />
-          <span><strong>Benchmark Studio</strong><br />Live catalog APIs, private runs and the Groq assistant. Your browser cookie grants access to this workspace.</span>
+          <span><strong>The built-in service</strong><br />Live services, private runs and the agent. A cookie in this browser is the only way into this workspace.</span>
         </label>
         <label className="choice">
           <input type="radio" name="kind" checked={kind === 'sample'} onChange={() => setKind('sample')} />
@@ -33,8 +35,8 @@ export function ConnectionScreen() {
           <span><strong>A backend</strong><br />The dummy backend from this project, or a real one. If it stops answering, you see an error, never sample data.</span>
         </label>
       </fieldset>
-      {kind === 'studio' ? <p className="spaced">{connection.kind === 'studio' ? 'You are using this now.' : <button type="button" className="button primary" onClick={() => connect({ kind: 'studio' })}>Use Benchmark Studio</button>}</p> :
-       kind === 'sample' ? <p className="spaced">{current ? 'You are using this now.' : <button type="button" className="button primary" onClick={() => connect({ kind: 'sample' })}>Use sample data</button>}</p> : (
+      {kind === 'studio' ? <p>{connection.kind === 'studio' ? 'You are using this now.' : <button type="button" className="button primary" onClick={() => connect({ kind: 'studio' })}>Use the built-in service</button>}</p> :
+       kind === 'sample' ? <p>{current ? 'You are using this now.' : <button type="button" className="button primary" onClick={() => connect({ kind: 'sample' })}>Use sample data</button>}</p> : (
         <form className="boxed stack" onSubmit={test} noValidate>
           <div className="form-field">
             <label htmlFor="address">Address</label>
@@ -52,5 +54,6 @@ export function ConnectionScreen() {
       )}
       {connection.kind === 'studio' && <ClearWorkspace />}
     </div>
+    </>
   )
 }

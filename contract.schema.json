@@ -1,0 +1,5734 @@
+{
+  "Info": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "version": {
+        "type": "string"
+      },
+      "fake": {
+        "type": "boolean"
+      },
+      "projects": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "limits": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "segments": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "inputs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "providers",
+          "segments",
+          "inputs"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "name",
+      "version",
+      "fake",
+      "projects",
+      "limits"
+    ],
+    "additionalProperties": false
+  },
+  "Provider": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "endpoint": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "auth": {
+        "type": "string",
+        "enum": [
+          "none",
+          "bearer",
+          "header",
+          "query"
+        ]
+      },
+      "authName": {
+        "type": "string",
+        "maxLength": 60
+      },
+      "pricePerCall": {
+        "type": "number",
+        "minimum": 0
+      },
+      "billsFailures": {
+        "type": "boolean"
+      },
+      "timeoutMs": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 30000
+      },
+      "mapping": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "apiVersion": {
+        "type": "string"
+      },
+      "mappingVersion": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "credential": {
+        "type": "string",
+        "enum": [
+          "set",
+          "missing",
+          "not_needed"
+        ]
+      }
+    },
+    "required": [
+      "name",
+      "endpoint",
+      "auth",
+      "authName",
+      "pricePerCall",
+      "billsFailures",
+      "timeoutMs",
+      "mapping",
+      "id",
+      "apiVersion",
+      "mappingVersion",
+      "credential"
+    ],
+    "additionalProperties": false
+  },
+  "ProviderDraft": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "endpoint": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "auth": {
+        "type": "string",
+        "enum": [
+          "none",
+          "bearer",
+          "header",
+          "query"
+        ]
+      },
+      "authName": {
+        "type": "string",
+        "maxLength": 60
+      },
+      "pricePerCall": {
+        "type": "number",
+        "minimum": 0
+      },
+      "billsFailures": {
+        "type": "boolean"
+      },
+      "timeoutMs": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 30000
+      },
+      "mapping": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "key": {
+        "type": "string",
+        "maxLength": 500
+      }
+    },
+    "required": [
+      "name",
+      "endpoint",
+      "auth",
+      "authName",
+      "pricePerCall",
+      "billsFailures",
+      "timeoutMs",
+      "mapping"
+    ],
+    "additionalProperties": false
+  },
+  "TestCallRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "provider": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "endpoint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "auth": {
+            "type": "string",
+            "enum": [
+              "none",
+              "bearer",
+              "header",
+              "query"
+            ]
+          },
+          "authName": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "pricePerCall": {
+            "type": "number",
+            "minimum": 0
+          },
+          "billsFailures": {
+            "type": "boolean"
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 30000
+          },
+          "mapping": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "name",
+          "endpoint",
+          "auth",
+          "authName",
+          "pricePerCall",
+          "billsFailures",
+          "timeoutMs",
+          "mapping"
+        ],
+        "additionalProperties": false
+      },
+      "input": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "fields": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "text",
+                "number"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "provider",
+      "input",
+      "fields"
+    ],
+    "additionalProperties": false
+  },
+  "TestCall": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "httpStatus": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "result": {
+        "type": "string",
+        "enum": [
+          "answered",
+          "no_match",
+          "malformed",
+          "rate_limited",
+          "timeout",
+          "unavailable",
+          "rejected"
+        ]
+      },
+      "latencyMs": {
+        "type": "number",
+        "minimum": 0
+      },
+      "cost": {
+        "type": "number",
+        "minimum": 0
+      },
+      "body": {
+        "type": "string"
+      },
+      "paths": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "values": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "required": [
+      "httpStatus",
+      "result",
+      "latencyMs",
+      "cost",
+      "body",
+      "paths",
+      "values"
+    ],
+    "additionalProperties": false
+  },
+  "NewEvaluation": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "useCase": {
+        "type": "string",
+        "maxLength": 300
+      },
+      "providerIds": {
+        "minItems": 2,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "fields": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "text",
+                "number"
+              ]
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "compare": {
+              "type": "string",
+              "enum": [
+                "exact",
+                "within",
+                "any"
+              ]
+            },
+            "tolerance": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "kind",
+            "required",
+            "compare",
+            "tolerance"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "acceptance": {
+        "type": "string",
+        "enum": [
+          "checks",
+          "checks_and_truth"
+        ]
+      },
+      "segmentBy": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "monthlyInputs": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "goal": {
+        "type": "object",
+        "properties": {
+          "objective": {
+            "type": "string",
+            "enum": [
+              "cost",
+              "quality"
+            ]
+          },
+          "minUsable": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "maxCostPer1k": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deadlineMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allowed": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "maxCalls": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
+          }
+        },
+        "required": [
+          "objective",
+          "minUsable",
+          "maxCostPer1k",
+          "deadlineMs",
+          "allowed",
+          "maxCalls"
+        ],
+        "additionalProperties": false
+      },
+      "holdoutShare": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 0.5
+      },
+      "splitBy": {
+        "type": "string",
+        "enum": [
+          "entity",
+          "time"
+        ]
+      },
+      "cases": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "input": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "segment": {
+              "type": "string",
+              "minLength": 1
+            },
+            "at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "truth": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "input",
+            "segment",
+            "at",
+            "truth"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "name",
+      "useCase",
+      "providerIds",
+      "fields",
+      "acceptance",
+      "segmentBy",
+      "monthlyInputs",
+      "goal",
+      "holdoutShare",
+      "splitBy",
+      "cases"
+    ],
+    "additionalProperties": false
+  },
+  "Evaluation": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+      },
+      "result": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "running",
+          "stopped",
+          "failed",
+          "route_found",
+          "no_route",
+          "not_enough_data",
+          "untested",
+          "holds",
+          "missed"
+        ]
+      },
+      "spec": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "frozenAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "useCase": {
+            "type": "string"
+          },
+          "providers": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "endpoint": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "auth": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "bearer",
+                    "header",
+                    "query"
+                  ]
+                },
+                "authName": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "pricePerCall": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "billsFailures": {
+                  "type": "boolean"
+                },
+                "timeoutMs": {
+                  "type": "integer",
+                  "minimum": 100,
+                  "maximum": 30000
+                },
+                "mapping": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "apiVersion": {
+                  "type": "string"
+                },
+                "mappingVersion": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "credential": {
+                  "type": "string",
+                  "enum": [
+                    "set",
+                    "missing",
+                    "not_needed"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "endpoint",
+                "auth",
+                "authName",
+                "pricePerCall",
+                "billsFailures",
+                "timeoutMs",
+                "mapping",
+                "id",
+                "apiVersion",
+                "mappingVersion",
+                "credential"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "number"
+                  ]
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "compare": {
+                  "type": "string",
+                  "enum": [
+                    "exact",
+                    "within",
+                    "any"
+                  ]
+                },
+                "tolerance": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "kind",
+                "required",
+                "compare",
+                "tolerance"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "acceptance": {
+            "type": "string",
+            "enum": [
+              "checks",
+              "checks_and_truth"
+            ]
+          },
+          "segmentBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segments": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "label": {
+                  "type": "string"
+                },
+                "inputs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "training": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "holdout": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "inputs",
+                "training",
+                "holdout"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "monthlyInputs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "goal": {
+            "type": "object",
+            "properties": {
+              "objective": {
+                "type": "string",
+                "enum": [
+                  "cost",
+                  "quality"
+                ]
+              },
+              "minUsable": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "maxCostPer1k": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "deadlineMs": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "allowed": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "maxCalls": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 1
+                  },
+                  {
+                    "type": "number",
+                    "const": 2
+                  }
+                ]
+              }
+            },
+            "required": [
+              "objective",
+              "minUsable",
+              "maxCostPer1k",
+              "deadlineMs",
+              "allowed",
+              "maxCalls"
+            ],
+            "additionalProperties": false
+          },
+          "splitBy": {
+            "type": "string",
+            "enum": [
+              "entity",
+              "time"
+            ]
+          },
+          "inputs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "training": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "holdout": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "duplicatesRemoved": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "withoutTruth": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "estimate": {
+            "type": "object",
+            "properties": {
+              "calls": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "usd": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "calls",
+              "usd"
+            ],
+            "additionalProperties": false
+          },
+          "preview": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "input": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "segment": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "truth": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "input",
+                "segment",
+                "at",
+                "truth"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "version",
+          "frozenAt",
+          "name",
+          "useCase",
+          "providers",
+          "fields",
+          "acceptance",
+          "segmentBy",
+          "segments",
+          "monthlyInputs",
+          "goal",
+          "splitBy",
+          "inputs",
+          "training",
+          "holdout",
+          "duplicatesRemoved",
+          "withoutTruth",
+          "estimate",
+          "preview"
+        ],
+        "additionalProperties": false
+      },
+      "runId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "policies": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "untested",
+                "holds",
+                "missed",
+                "inconclusive"
+              ]
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          },
+          "required": [
+            "id",
+            "version",
+            "status",
+            "createdAt"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "id",
+      "projectId",
+      "createdAt",
+      "result",
+      "spec",
+      "runId",
+      "policies"
+    ],
+    "additionalProperties": false
+  },
+  "EvaluationSummary": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "name": {
+        "type": "string"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+      },
+      "result": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "running",
+          "stopped",
+          "failed",
+          "route_found",
+          "no_route",
+          "not_enough_data",
+          "untested",
+          "holds",
+          "missed"
+        ]
+      },
+      "headline": {
+        "type": "string"
+      },
+      "providers": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "inputs": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "spend": {
+        "anyOf": [
+          {
+            "type": "number",
+            "minimum": 0
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "createdAt",
+      "result",
+      "headline",
+      "providers",
+      "inputs",
+      "spend"
+    ],
+    "additionalProperties": false
+  },
+  "Run": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "evaluationId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "specVersion": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "done",
+          "stopped",
+          "failed"
+        ]
+      },
+      "stopReason": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "cancelled",
+              "spend_cap"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "spendCap": {
+        "type": "number",
+        "minimum": 0
+      },
+      "startedAt": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+      },
+      "finishedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "progress": {
+        "type": "object",
+        "properties": {
+          "callsDone": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "callsTotal": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "spend": {
+            "type": "number",
+            "minimum": 0
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "providerId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "done": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "total": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "usable": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "providerId",
+                "done",
+                "total",
+                "usable"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "callsDone",
+          "callsTotal",
+          "spend",
+          "providers"
+        ],
+        "additionalProperties": false
+      },
+      "benchmark": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "provenance": {
+                "type": "string",
+                "enum": [
+                  "sample",
+                  "measured"
+                ]
+              },
+              "inputs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "setAside": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "providers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "providerId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "usable": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "of": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "low": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "high": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "of",
+                        "low",
+                        "high"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "coverage": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "of": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "low": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "high": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "of",
+                        "low",
+                        "high"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "accuracy": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "of": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "low": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "high": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "of",
+                        "low",
+                        "high"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "fieldId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "filled": {
+                            "type": "object",
+                            "properties": {
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "of": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "low": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              "high": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "count",
+                              "of",
+                              "low",
+                              "high"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "correct": {
+                            "type": "object",
+                            "properties": {
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "of": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "low": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              "high": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "count",
+                              "of",
+                              "low",
+                              "high"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "fieldId",
+                          "filled",
+                          "correct"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "p50Ms": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "p95Ms": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "answeredBy": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 2,
+                        "maxItems": 2
+                      }
+                    },
+                    "outcomes": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "enum": [
+                          "usable",
+                          "wrong_value",
+                          "missing_field",
+                          "unverified",
+                          "no_match",
+                          "malformed",
+                          "rate_limited",
+                          "timeout",
+                          "unavailable",
+                          "rejected"
+                        ]
+                      },
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "calls": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "retries": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "spend": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "costPerUsable": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "segments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "segmentId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "usable": {
+                            "type": "object",
+                            "properties": {
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "of": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "low": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              "high": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "count",
+                              "of",
+                              "low",
+                              "high"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "segmentId",
+                          "usable"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "providerId",
+                    "usable",
+                    "coverage",
+                    "accuracy",
+                    "fields",
+                    "p50Ms",
+                    "p95Ms",
+                    "answeredBy",
+                    "outcomes",
+                    "calls",
+                    "retries",
+                    "spend",
+                    "costPerUsable",
+                    "segments"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "recovery": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "first": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "then": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "usable": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "of": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "low": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "high": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "of",
+                        "low",
+                        "high"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "first",
+                    "then",
+                    "usable"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "checks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "providerId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "passed": {
+                            "type": "object",
+                            "properties": {
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "of": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "low": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              "high": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "count",
+                              "of",
+                              "low",
+                              "high"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "providerId",
+                          "passed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "results"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "provenance",
+              "inputs",
+              "setAside",
+              "providers",
+              "recovery",
+              "checks",
+              "warnings"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "error": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "evaluationId",
+      "specVersion",
+      "status",
+      "stopReason",
+      "spendCap",
+      "startedAt",
+      "finishedAt",
+      "progress",
+      "benchmark",
+      "error"
+    ],
+    "additionalProperties": false
+  },
+  "Cases": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "cases": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "segmentId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "split": {
+              "type": "string",
+              "enum": [
+                "training",
+                "holdout"
+              ]
+            },
+            "input": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "truth": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "observations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "providerId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "usable",
+                      "wrong_value",
+                      "missing_field",
+                      "unverified",
+                      "no_match",
+                      "malformed",
+                      "rate_limited",
+                      "timeout",
+                      "unavailable",
+                      "rejected"
+                    ]
+                  },
+                  "passedChecks": {
+                    "type": "boolean"
+                  },
+                  "values": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "wrong": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "latencyMs": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "cost": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "attempts": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "httpStatus": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "result": {
+                          "type": "string",
+                          "enum": [
+                            "answered",
+                            "no_match",
+                            "malformed",
+                            "rate_limited",
+                            "timeout",
+                            "unavailable",
+                            "rejected"
+                          ]
+                        },
+                        "latencyMs": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "cost": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "httpStatus",
+                        "result",
+                        "latencyMs",
+                        "cost"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "providerId",
+                  "outcome",
+                  "passedChecks",
+                  "values",
+                  "wrong",
+                  "missing",
+                  "latencyMs",
+                  "cost",
+                  "attempts"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "id",
+            "segmentId",
+            "split",
+            "input",
+            "truth",
+            "observations"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "withheld": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
+    "required": [
+      "cases",
+      "withheld"
+    ],
+    "additionalProperties": false
+  },
+  "OptimizeRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "goal": {
+        "type": "object",
+        "properties": {
+          "objective": {
+            "type": "string",
+            "enum": [
+              "cost",
+              "quality"
+            ]
+          },
+          "minUsable": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "maxCostPer1k": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deadlineMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allowed": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "maxCalls": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
+          }
+        },
+        "required": [
+          "objective",
+          "minUsable",
+          "maxCostPer1k",
+          "deadlineMs",
+          "allowed",
+          "maxCalls"
+        ],
+        "additionalProperties": false
+      },
+      "save": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "goal",
+      "save"
+    ],
+    "additionalProperties": false
+  },
+  "Optimization": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "runId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "goal": {
+        "type": "object",
+        "properties": {
+          "objective": {
+            "type": "string",
+            "enum": [
+              "cost",
+              "quality"
+            ]
+          },
+          "minUsable": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "maxCostPer1k": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deadlineMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allowed": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "maxCalls": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
+          }
+        },
+        "required": [
+          "objective",
+          "minUsable",
+          "maxCostPer1k",
+          "deadlineMs",
+          "allowed",
+          "maxCalls"
+        ],
+        "additionalProperties": false
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "route_found",
+          "no_route",
+          "not_enough_data"
+        ]
+      },
+      "best": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "routes": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "then": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "first",
+                "then"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "measured": {
+            "type": "object",
+            "properties": {
+              "usable": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "of": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "low": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "high": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "count",
+                  "of",
+                  "low",
+                  "high"
+                ],
+                "additionalProperties": false
+              },
+              "costPer1k": {
+                "type": "number",
+                "minimum": 0
+              },
+              "costPerUsable": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "p95Ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "onTime": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "of": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "low": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "high": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "count",
+                      "of",
+                      "low",
+                      "high"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "monthlyCost": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "usable",
+              "costPer1k",
+              "costPerUsable",
+              "p95Ms",
+              "onTime",
+              "monthlyCost"
+            ],
+            "additionalProperties": false
+          },
+          "misses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "usable",
+                "cost",
+                "deadline"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "routes",
+          "measured",
+          "misses"
+        ],
+        "additionalProperties": false
+      },
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "segmentId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "inputs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "route": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "then": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "first",
+                "then"
+              ],
+              "additionalProperties": false
+            },
+            "measured": {
+              "type": "object",
+              "properties": {
+                "usable": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "of": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "low": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "high": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "of",
+                    "low",
+                    "high"
+                  ],
+                  "additionalProperties": false
+                },
+                "costPer1k": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "costPerUsable": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "p95Ms": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "onTime": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "of": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "low": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "high": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "of",
+                        "low",
+                        "high"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "monthlyCost": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "usable",
+                "costPer1k",
+                "costPerUsable",
+                "p95Ms",
+                "onTime",
+                "monthlyCost"
+              ],
+              "additionalProperties": false
+            },
+            "fallback": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "of": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "low": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "high": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "of",
+                    "low",
+                    "high"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "segmentId",
+            "inputs",
+            "route",
+            "measured",
+            "fallback",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "frontier": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "routes": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "first": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "then": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "first",
+                  "then"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "measured": {
+              "type": "object",
+              "properties": {
+                "usable": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "of": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "low": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "high": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "of",
+                    "low",
+                    "high"
+                  ],
+                  "additionalProperties": false
+                },
+                "costPer1k": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "costPerUsable": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "p95Ms": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "onTime": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "of": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "low": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "high": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "of",
+                        "low",
+                        "high"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "monthlyCost": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "usable",
+                "costPer1k",
+                "costPerUsable",
+                "p95Ms",
+                "onTime",
+                "monthlyCost"
+              ],
+              "additionalProperties": false
+            },
+            "misses": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "usable",
+                  "cost",
+                  "deadline"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "routes",
+            "measured",
+            "misses"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "others": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "uniform": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "routes": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "first": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "then": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "first",
+                  "then"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "measured": {
+              "type": "object",
+              "properties": {
+                "usable": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "of": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "low": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "high": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "of",
+                    "low",
+                    "high"
+                  ],
+                  "additionalProperties": false
+                },
+                "costPer1k": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "costPerUsable": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "p95Ms": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "onTime": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "of": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "low": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "high": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "of",
+                        "low",
+                        "high"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "monthlyCost": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "usable",
+                "costPer1k",
+                "costPerUsable",
+                "p95Ms",
+                "onTime",
+                "monthlyCost"
+              ],
+              "additionalProperties": false
+            },
+            "misses": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "usable",
+                  "cost",
+                  "deadline"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "routes",
+            "measured",
+            "misses"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "nearest": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "change": {
+              "type": "string",
+              "enum": [
+                "usable",
+                "cost",
+                "deadline"
+              ]
+            },
+            "value": {
+              "type": "number"
+            },
+            "candidate": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "routes": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "first": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "then": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "first",
+                      "then"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "measured": {
+                  "type": "object",
+                  "properties": {
+                    "usable": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "of": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "low": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "high": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "of",
+                        "low",
+                        "high"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "costPer1k": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "costPerUsable": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "p95Ms": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "onTime": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "of": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "low": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "high": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "of",
+                            "low",
+                            "high"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "monthlyCost": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "usable",
+                    "costPer1k",
+                    "costPerUsable",
+                    "p95Ms",
+                    "onTime",
+                    "monthlyCost"
+                  ],
+                  "additionalProperties": false
+                },
+                "misses": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "usable",
+                      "cost",
+                      "deadline"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "routes",
+                "measured",
+                "misses"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "change",
+            "value",
+            "candidate"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "compared": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "policy": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "evaluationId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "runId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "untested",
+                  "holds",
+                  "missed",
+                  "inconclusive"
+                ]
+              },
+              "goal": {
+                "type": "object",
+                "properties": {
+                  "objective": {
+                    "type": "string",
+                    "enum": [
+                      "cost",
+                      "quality"
+                    ]
+                  },
+                  "minUsable": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "maxCostPer1k": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "deadlineMs": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "allowed": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "maxCalls": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "const": 1
+                      },
+                      {
+                        "type": "number",
+                        "const": 2
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "objective",
+                  "minUsable",
+                  "maxCostPer1k",
+                  "deadlineMs",
+                  "allowed",
+                  "maxCalls"
+                ],
+                "additionalProperties": false
+              },
+              "measured": {
+                "type": "object",
+                "properties": {
+                  "usable": {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "of": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "low": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "high": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "count",
+                      "of",
+                      "low",
+                      "high"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "costPer1k": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "costPerUsable": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "p95Ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "onTime": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "of": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "low": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "high": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "count",
+                          "of",
+                          "low",
+                          "high"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "monthlyCost": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "usable",
+                  "costPer1k",
+                  "costPerUsable",
+                  "p95Ms",
+                  "onTime",
+                  "monthlyCost"
+                ],
+                "additionalProperties": false
+              },
+              "segments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "segmentId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "inputs": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "route": {
+                      "type": "object",
+                      "properties": {
+                        "first": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "then": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "first",
+                        "then"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "measured": {
+                      "type": "object",
+                      "properties": {
+                        "usable": {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "of": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "low": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "high": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "of",
+                            "low",
+                            "high"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "costPer1k": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "costPerUsable": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "p95Ms": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "onTime": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "of": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "low": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                "high": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                }
+                              },
+                              "required": [
+                                "count",
+                                "of",
+                                "low",
+                                "high"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "monthlyCost": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "usable",
+                        "costPer1k",
+                        "costPerUsable",
+                        "p95Ms",
+                        "onTime",
+                        "monthlyCost"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "fallback": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "of": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "low": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "high": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "of",
+                            "low",
+                            "high"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "segmentId",
+                    "inputs",
+                    "route",
+                    "measured",
+                    "fallback",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "validation": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "verdict": {
+                        "type": "string",
+                        "enum": [
+                          "holds",
+                          "missed",
+                          "inconclusive"
+                        ]
+                      },
+                      "reasons": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "measured": {
+                        "type": "object",
+                        "properties": {
+                          "usable": {
+                            "type": "object",
+                            "properties": {
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "of": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "low": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              "high": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "count",
+                              "of",
+                              "low",
+                              "high"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "costPer1k": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "costPerUsable": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "p95Ms": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "onTime": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "of": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "low": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "high": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                },
+                                "required": [
+                                  "count",
+                                  "of",
+                                  "low",
+                                  "high"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "monthlyCost": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "usable",
+                          "costPer1k",
+                          "costPerUsable",
+                          "p95Ms",
+                          "onTime",
+                          "monthlyCost"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "segments": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "segmentId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "measured": {
+                              "type": "object",
+                              "properties": {
+                                "usable": {
+                                  "type": "object",
+                                  "properties": {
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "of": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "low": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "high": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "count",
+                                    "of",
+                                    "low",
+                                    "high"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "costPer1k": {
+                                  "type": "number",
+                                  "minimum": 0
+                                },
+                                "costPerUsable": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "p95Ms": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "onTime": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "of": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "low": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        "high": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      },
+                                      "required": [
+                                        "count",
+                                        "of",
+                                        "low",
+                                        "high"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "monthlyCost": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "usable",
+                                "costPer1k",
+                                "costPerUsable",
+                                "p95Ms",
+                                "onTime",
+                                "monthlyCost"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "segmentId",
+                            "measured"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "comparisons": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "single",
+                                "fallback"
+                              ]
+                            },
+                            "route": {
+                              "type": "object",
+                              "properties": {
+                                "first": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "then": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "first",
+                                "then"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "metGoal": {
+                              "type": "boolean"
+                            },
+                            "measured": {
+                              "type": "object",
+                              "properties": {
+                                "usable": {
+                                  "type": "object",
+                                  "properties": {
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "of": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "low": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "high": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "count",
+                                    "of",
+                                    "low",
+                                    "high"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "costPer1k": {
+                                  "type": "number",
+                                  "minimum": 0
+                                },
+                                "costPerUsable": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "p95Ms": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "onTime": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "of": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "low": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        "high": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      },
+                                      "required": [
+                                        "count",
+                                        "of",
+                                        "low",
+                                        "high"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "monthlyCost": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "usable",
+                                "costPer1k",
+                                "costPerUsable",
+                                "p95Ms",
+                                "onTime",
+                                "monthlyCost"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "costPer1k": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "low": {
+                                  "type": "number"
+                                },
+                                "high": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "low",
+                                "high"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "usable": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "low": {
+                                  "type": "number"
+                                },
+                                "high": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "low",
+                                "high"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "route",
+                            "metGoal",
+                            "measured",
+                            "costPer1k",
+                            "usable"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "verdict",
+                      "reasons",
+                      "measured",
+                      "segments",
+                      "comparisons"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "document": {
+                "type": "object",
+                "properties": {
+                  "schema_version": {
+                    "type": "string"
+                  },
+                  "policy_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "policy_version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "spec_version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "run_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "training_case_set_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "validation_case_set_id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "eligibility": {
+                    "type": "object",
+                    "properties": {
+                      "requires": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "segment_by": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "requires",
+                      "segment_by"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "default_route": {
+                    "type": "object",
+                    "properties": {
+                      "primary": {
+                        "type": "string"
+                      },
+                      "fallback": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "primary",
+                      "fallback"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "segment_rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "predicate": {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "equals": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "equals"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "primary": {
+                          "type": "string"
+                        },
+                        "fallback": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "trigger": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "predicate",
+                        "primary",
+                        "fallback",
+                        "trigger"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "cost_assumptions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "provider": {
+                          "type": "string"
+                        },
+                        "usd_per_call": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "charges_failures": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "provider",
+                        "usd_per_call",
+                        "charges_failures"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "constraints": {
+                    "type": "object",
+                    "properties": {
+                      "objective": {
+                        "type": "string"
+                      },
+                      "min_usable_share": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "max_usd_per_1000": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "deadline_ms": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "max_calls": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "objective",
+                      "min_usable_share",
+                      "max_usd_per_1000",
+                      "deadline_ms",
+                      "max_calls"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "untested",
+                      "holds",
+                      "missed",
+                      "inconclusive"
+                    ]
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "policy_id",
+                  "policy_version",
+                  "spec_version",
+                  "run_id",
+                  "training_case_set_id",
+                  "validation_case_set_id",
+                  "eligibility",
+                  "default_route",
+                  "segment_rules",
+                  "cost_assumptions",
+                  "constraints",
+                  "status",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "evaluationId",
+              "runId",
+              "createdAt",
+              "status",
+              "goal",
+              "measured",
+              "segments",
+              "validation",
+              "document"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "runId",
+      "goal",
+      "status",
+      "best",
+      "segments",
+      "frontier",
+      "others",
+      "uniform",
+      "nearest",
+      "compared",
+      "warnings",
+      "policy"
+    ],
+    "additionalProperties": false
+  },
+  "Policy": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "version": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "evaluationId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "runId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "untested",
+          "holds",
+          "missed",
+          "inconclusive"
+        ]
+      },
+      "goal": {
+        "type": "object",
+        "properties": {
+          "objective": {
+            "type": "string",
+            "enum": [
+              "cost",
+              "quality"
+            ]
+          },
+          "minUsable": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "maxCostPer1k": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deadlineMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allowed": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "maxCalls": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
+          }
+        },
+        "required": [
+          "objective",
+          "minUsable",
+          "maxCostPer1k",
+          "deadlineMs",
+          "allowed",
+          "maxCalls"
+        ],
+        "additionalProperties": false
+      },
+      "measured": {
+        "type": "object",
+        "properties": {
+          "usable": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "of": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "low": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "high": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "count",
+              "of",
+              "low",
+              "high"
+            ],
+            "additionalProperties": false
+          },
+          "costPer1k": {
+            "type": "number",
+            "minimum": 0
+          },
+          "costPerUsable": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "p95Ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "onTime": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "of": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "low": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "high": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "count",
+                  "of",
+                  "low",
+                  "high"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "monthlyCost": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "usable",
+          "costPer1k",
+          "costPerUsable",
+          "p95Ms",
+          "onTime",
+          "monthlyCost"
+        ],
+        "additionalProperties": false
+      },
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "segmentId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "inputs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "route": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "then": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "first",
+                "then"
+              ],
+              "additionalProperties": false
+            },
+            "measured": {
+              "type": "object",
+              "properties": {
+                "usable": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "of": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "low": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "high": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "of",
+                    "low",
+                    "high"
+                  ],
+                  "additionalProperties": false
+                },
+                "costPer1k": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "costPerUsable": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "p95Ms": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "onTime": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "of": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "low": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "high": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "of",
+                        "low",
+                        "high"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "monthlyCost": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "usable",
+                "costPer1k",
+                "costPerUsable",
+                "p95Ms",
+                "onTime",
+                "monthlyCost"
+              ],
+              "additionalProperties": false
+            },
+            "fallback": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "of": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "low": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "high": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "of",
+                    "low",
+                    "high"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "segmentId",
+            "inputs",
+            "route",
+            "measured",
+            "fallback",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "validation": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "verdict": {
+                "type": "string",
+                "enum": [
+                  "holds",
+                  "missed",
+                  "inconclusive"
+                ]
+              },
+              "reasons": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "measured": {
+                "type": "object",
+                "properties": {
+                  "usable": {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "of": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "low": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "high": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "count",
+                      "of",
+                      "low",
+                      "high"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "costPer1k": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "costPerUsable": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "p95Ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "onTime": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "of": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "low": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "high": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "count",
+                          "of",
+                          "low",
+                          "high"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "monthlyCost": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "usable",
+                  "costPer1k",
+                  "costPerUsable",
+                  "p95Ms",
+                  "onTime",
+                  "monthlyCost"
+                ],
+                "additionalProperties": false
+              },
+              "segments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "segmentId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "measured": {
+                      "type": "object",
+                      "properties": {
+                        "usable": {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "of": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "low": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "high": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "of",
+                            "low",
+                            "high"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "costPer1k": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "costPerUsable": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "p95Ms": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "onTime": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "of": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "low": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                "high": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                }
+                              },
+                              "required": [
+                                "count",
+                                "of",
+                                "low",
+                                "high"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "monthlyCost": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "usable",
+                        "costPer1k",
+                        "costPerUsable",
+                        "p95Ms",
+                        "onTime",
+                        "monthlyCost"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "segmentId",
+                    "measured"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "comparisons": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "single",
+                        "fallback"
+                      ]
+                    },
+                    "route": {
+                      "type": "object",
+                      "properties": {
+                        "first": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "then": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "first",
+                        "then"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "metGoal": {
+                      "type": "boolean"
+                    },
+                    "measured": {
+                      "type": "object",
+                      "properties": {
+                        "usable": {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "of": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "low": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "high": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "of",
+                            "low",
+                            "high"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "costPer1k": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "costPerUsable": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "p95Ms": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "onTime": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "of": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "low": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                "high": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                }
+                              },
+                              "required": [
+                                "count",
+                                "of",
+                                "low",
+                                "high"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "monthlyCost": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "usable",
+                        "costPer1k",
+                        "costPerUsable",
+                        "p95Ms",
+                        "onTime",
+                        "monthlyCost"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "costPer1k": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "number"
+                        },
+                        "low": {
+                          "type": "number"
+                        },
+                        "high": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "low",
+                        "high"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "usable": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "number"
+                        },
+                        "low": {
+                          "type": "number"
+                        },
+                        "high": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "low",
+                        "high"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "route",
+                    "metGoal",
+                    "measured",
+                    "costPer1k",
+                    "usable"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "at",
+              "verdict",
+              "reasons",
+              "measured",
+              "segments",
+              "comparisons"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "document": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "string"
+          },
+          "policy_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "policy_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "spec_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "training_case_set_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "validation_case_set_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eligibility": {
+            "type": "object",
+            "properties": {
+              "requires": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "segment_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "requires",
+              "segment_by"
+            ],
+            "additionalProperties": false
+          },
+          "default_route": {
+            "type": "object",
+            "properties": {
+              "primary": {
+                "type": "string"
+              },
+              "fallback": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "primary",
+              "fallback"
+            ],
+            "additionalProperties": false
+          },
+          "segment_rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "predicate": {
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "equals": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "equals"
+                  ],
+                  "additionalProperties": false
+                },
+                "primary": {
+                  "type": "string"
+                },
+                "fallback": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "trigger": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "predicate",
+                "primary",
+                "fallback",
+                "trigger"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "cost_assumptions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string"
+                },
+                "usd_per_call": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "charges_failures": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "provider",
+                "usd_per_call",
+                "charges_failures"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "constraints": {
+            "type": "object",
+            "properties": {
+              "objective": {
+                "type": "string"
+              },
+              "min_usable_share": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "max_usd_per_1000": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "deadline_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_calls": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "objective",
+              "min_usable_share",
+              "max_usd_per_1000",
+              "deadline_ms",
+              "max_calls"
+            ],
+            "additionalProperties": false
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "untested",
+              "holds",
+              "missed",
+              "inconclusive"
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "schema_version",
+          "policy_id",
+          "policy_version",
+          "spec_version",
+          "run_id",
+          "training_case_set_id",
+          "validation_case_set_id",
+          "eligibility",
+          "default_route",
+          "segment_rules",
+          "cost_assumptions",
+          "constraints",
+          "status",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "id",
+      "version",
+      "evaluationId",
+      "runId",
+      "createdAt",
+      "status",
+      "goal",
+      "measured",
+      "segments",
+      "validation",
+      "document"
+    ],
+    "additionalProperties": false
+  },
+  "PolicyDocument": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "schema_version": {
+        "type": "string"
+      },
+      "policy_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "policy_version": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "spec_version": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "run_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "training_case_set_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "validation_case_set_id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "eligibility": {
+        "type": "object",
+        "properties": {
+          "requires": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "segment_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "requires",
+          "segment_by"
+        ],
+        "additionalProperties": false
+      },
+      "default_route": {
+        "type": "object",
+        "properties": {
+          "primary": {
+            "type": "string"
+          },
+          "fallback": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "primary",
+          "fallback"
+        ],
+        "additionalProperties": false
+      },
+      "segment_rules": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "predicate": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "equals": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field",
+                "equals"
+              ],
+              "additionalProperties": false
+            },
+            "primary": {
+              "type": "string"
+            },
+            "fallback": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "trigger": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "predicate",
+            "primary",
+            "fallback",
+            "trigger"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "cost_assumptions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "usd_per_call": {
+              "type": "number",
+              "minimum": 0
+            },
+            "charges_failures": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "provider",
+            "usd_per_call",
+            "charges_failures"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "constraints": {
+        "type": "object",
+        "properties": {
+          "objective": {
+            "type": "string"
+          },
+          "min_usable_share": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "max_usd_per_1000": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deadline_ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max_calls": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "objective",
+          "min_usable_share",
+          "max_usd_per_1000",
+          "deadline_ms",
+          "max_calls"
+        ],
+        "additionalProperties": false
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "untested",
+          "holds",
+          "missed",
+          "inconclusive"
+        ]
+      },
+      "evidence": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "schema_version",
+      "policy_id",
+      "policy_version",
+      "spec_version",
+      "run_id",
+      "training_case_set_id",
+      "validation_case_set_id",
+      "eligibility",
+      "default_route",
+      "segment_rules",
+      "cost_assumptions",
+      "constraints",
+      "status",
+      "evidence"
+    ],
+    "additionalProperties": false
+  }
+}

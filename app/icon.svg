@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="a" gradientUnits="userSpaceOnUse" x1="620" y1="150" x2="230" y2="480"><stop stop-color="#02d9ba"/><stop offset="1" stop-color="#04909a"/></linearGradient>
+    <linearGradient id="b" gradientUnits="userSpaceOnUse" x1="580" y1="490" x2="140" y2="860"><stop stop-color="#02cfb4"/><stop offset="1" stop-color="#038590"/></linearGradient>
+    <linearGradient id="c" gradientUnits="userSpaceOnUse" x1="560" y1="890" x2="200" y2="1220"><stop stop-color="#019faa"/><stop offset="1" stop-color="#1257b0"/></linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="12" fill="#1a1f28"/>
+  <g transform="translate(9.6 2.2) scale(.0455)">
+    <path fill="#0a5562" d="M480 538C580 575 660 600 730 633C792 662 829 702 829 740C829 760 815 774 800 781C700 718 480 624 345 628C310 628 270 634 240 642C320 585 400 555 480 538Z"/>
+    <path fill="#038590" d="M725 632C820 670 881 714 881 772C881 840 800 885 715 907L700 833C770 813 829 782 829 738C829 700 790 660 725 632Z"/>
+    <path fill="url(#a)" d="M612 150C520 172 440 203 385 236C330 262 207 312 207 388C207 442 265 485 325 503C285 470 249 432 249 394C249 352 290 322 325 303C420 251 530 206 625 183Z"/>
+    <path fill="url(#b)" d="M578 461C420 497 75 588 75 728C75 806 165 862 268 889C200 850 136 806 136 750C136 692 200 657 262 630C360 584 480 543 588 517Z"/>
+    <path fill="url(#c)" d="M562 869C400 905 137 975 137 1090C137 1152 210 1214 275 1233C240 1200 217 1165 217 1127C217 1062 290 1032 365 1011C450 980 520 957 590 942Z"/>
+    <g fill="#10f6d2"><circle cx="672" cy="144" r="78"/><circle cx="346" cy="266" r="66"/><circle cx="654" cy="475" r="95"/><circle cx="638" cy="881" r="92"/></g>
+  </g>
+</svg>

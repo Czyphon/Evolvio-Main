@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="286 366 1364 296" width="1364" height="296">
+  <title>Evolvio.AI</title>
+  <defs>
+    <linearGradient id="top" gradientUnits="userSpaceOnUse" x1="620" y1="150" x2="230" y2="480"><stop stop-color="#02d9ba"/><stop offset=".5" stop-color="#03b3a5"/><stop offset="1" stop-color="#04727f"/></linearGradient>
+    <linearGradient id="mid" gradientUnits="userSpaceOnUse" x1="580" y1="490" x2="140" y2="860"><stop stop-color="#02cfb4"/><stop offset=".45" stop-color="#02bcab"/><stop offset="1" stop-color="#03707f"/></linearGradient>
+    <linearGradient id="low" gradientUnits="userSpaceOnUse" x1="560" y1="890" x2="200" y2="1220"><stop stop-color="#019faa"/><stop offset=".45" stop-color="#027c9e"/><stop offset=".78" stop-color="#04408a"/><stop offset="1" stop-color="#022a78"/></linearGradient>
+    <linearGradient id="curl" gradientUnits="userSpaceOnUse" x1="860" y1="660" x2="720" y2="900"><stop stop-color="#04828c"/><stop offset=".5" stop-color="#03727f"/><stop offset="1" stop-color="#038590"/></linearGradient>
+    <linearGradient id="back-top" gradientUnits="userSpaceOnUse" x1="250" y1="410" x2="445" y2="490"><stop stop-color="#0a4a57"/><stop offset="1" stop-color="#081a30"/></linearGradient>
+    <linearGradient id="back-right" gradientUnits="userSpaceOnUse" x1="260" y1="620" x2="830" y2="750"><stop stop-color="#07757a"/><stop offset=".45" stop-color="#083f50"/><stop offset="1" stop-color="#071b35"/></linearGradient>
+    <linearGradient id="back-left" gradientUnits="userSpaceOnUse" x1="140" y1="740" x2="505" y2="890"><stop stop-color="#084a57"/><stop offset=".55" stop-color="#083548"/><stop offset="1" stop-color="#081a30"/></linearGradient>
+    <linearGradient id="back-low" gradientUnits="userSpaceOnUse" x1="380" y1="1000" x2="820" y2="1080"><stop stop-color="#075260"/><stop offset=".5" stop-color="#072b40"/><stop offset="1" stop-color="#081526"/></linearGradient>
+  </defs>
+  <g transform="translate(270 350) scale(.25)">
+    <path fill="url(#back-top)" d="M252 378C280 425 350 467 445 485L445 494C410 501 375 509 345 514L322 503C285 470 249 430 249 392Z"/>
+    <path fill="url(#top)" d="M612 150C520 172 440 203 385 236C330 262 207 312 207 388C207 442 265 485 325 503C285 470 249 432 249 394C249 352 290 322 325 303C420 251 530 206 625 183Z"/>
+    <path fill="url(#back-right)" d="M480 538C580 575 660 600 730 633C792 662 829 702 829 740C829 760 815 774 800 781C700 718 480 624 345 628C310 628 270 634 240 642C320 585 400 555 480 538Z"/>
+    <path fill="url(#curl)" d="M725 632C820 670 881 714 881 772C881 840 800 885 715 907L700 833C770 813 829 782 829 738C829 700 790 660 725 632Z"/>
+    <path fill="url(#back-left)" d="M157 706C205 785 350 842 505 874L500 885C450 895 400 908 362 921C330 912 300 900 268 889C200 845 136 805 136 750C136 735 145 718 157 706Z"/>
+    <path fill="url(#mid)" d="M578 461C420 497 75 588 75 728C75 806 165 862 268 889C200 850 136 806 136 750C136 692 200 657 262 630C360 584 480 543 588 517Z"/>
+    <path fill="url(#back-low)" d="M590 926L700 960C772 983 808 1012 808 1050C820 1085 820 1106 812 1115C795 1122 750 1095 700 1068C600 1020 470 1000 365 1013C440 970 510 945 590 926Z"/>
+    <path fill="url(#low)" d="M562 869C400 905 137 975 137 1090C137 1152 210 1214 275 1233C240 1200 217 1165 217 1127C217 1062 290 1032 365 1011C450 980 520 957 590 942Z"/>
+    <g fill="#10f6d2"><circle cx="672" cy="144" r="66"/><circle cx="346" cy="266" r="54"/><circle cx="654" cy="475" r="83"/><circle cx="638" cy="881" r="80"/></g>
+  </g>
+  <g fill="#fff">
+    <path d="M551 448H626V467H574V495H620V513H574V542H626V561H551Z"/>
+    <path d="M660 448H685L714 528L743 448H768L726 561H702Z"/>
+    <path d="M1060 448H1085L1114 528L1143 448H1168L1126 561H1102Z"/>
+    <path d="M956 448H979V541H1027V561H956ZM1205 448H1228V561H1205Z"/>
+    <g fill="none" stroke="#fff" stroke-width="21.5"><circle cx="857.5" cy="504.8" r="46.8"/><circle cx="1326" cy="504.8" r="46.8"/></g>
+  </g>
+  <g fill="#00d1b4">
+    <circle cx="1432.5" cy="549.5" r="13"/>
+    <path fill-rule="evenodd" d="M1519 448H1546L1585 561H1560L1552 536H1513L1505 561H1480ZM1532.5 478L1519.5 518H1545.5ZM1624 448H1647V561H1624Z"/>
+  </g>
+</svg>

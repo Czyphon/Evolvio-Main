@@ -125,7 +125,16 @@ GUIDE = (
     'connections ["in.items > cache", "cache.hit > out", "cache.miss > a", "a.data > ok", "ok.pass > out", "ok.fail > b", "b.data > out"].\n'
     "Pick services of one kind by id, ready ones first. Use only the components the request calls for. If you are told something is wrong, fix it and send the whole workflow again. ")
 WISH = r"\b(build|make|create|design|draft|set up|sketch|put together)\b.{0,60}\b(workflow|pipeline|flow|graph)\b|\bworkflow (for|that|to|with)\b"
+ONGOING = r"\b(we|our)\b|\bfor an? .*\b(app|dashboard|report|site|website|product|tool|newsletter|game)\b"
 ADD = r"\b(add|put|insert|include|use|remember|have)\b.{0,60}\b(cache|memory|repeat|vote|agree|cross.?check|person|human|review|limit)|\bremember\b"
+
+
+def stalled(question, tool):
+    """The Guided view plans a test for an ongoing need. The model sometimes asks for a date or a place first, or looks up one made-up input."""
+    prompt = question.prompt
+    if question.thread != "guide" or lookups.single(prompt) or lookups.direct(prompt) or not any(re.search(p, prompt, re.I) for p in ALIASES.values()):
+        return False
+    return tool == "clarify" or tool == "prepare_lookup" and bool(re.search(ONGOING, prompt, re.I))
 
 
 def volume_in(text):
@@ -330,7 +339,7 @@ def setup(question, providers, used, speed, evaluations, known, agent, plan_limi
                              "split 50% (.a/.b items), filter 70% (.items). Answers feed check or vote 90% (.pass answers/.fail items), "
                              "transform or merge (.data), output. Always wire every path through to an output.", tools, most=4,
                              room=1500 if plan_limits["providers"] <= 3 else 4000)
-    if steps and (steps[-1][0] not in tools or tools[steps[-1][0]].terminal):
+    if steps and (steps[-1][0] not in tools or tools[steps[-1][0]].terminal) and not stalled(question, steps[-1][0]):
         return reply(steps, "Groq", asked=question.prompt)
     if local := offline():
         return local

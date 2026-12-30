@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+import httpx
 
 from backend import adapters, planner, runner, samples, store
 from backend.app import app, CATALOG
@@ -53,6 +54,30 @@ class AgentTests(unittest.TestCase):
         reply = self.ask("Book me a flight to Lisbon")
         self.assertNotIn("plan", reply)
         self.assertIn("can’t test that yet", reply["answer"])
+
+    def test_guided_needs_become_plans_when_the_model_stalls(self):
+        def call(name, **args):
+            return httpx.Response(200, request=httpx.Request("POST", "https://example.org"),
+                                  json={"choices": [{"message": {"tool_calls": [{"function": dict(name=name, arguments=json.dumps(args))}]}}]})
+
+        def ask(prompt, reply, **more):
+            with patch("backend.app.GROQ_KEY", "test"), patch("backend.app.claim_groq_call", return_value=True), \
+                    patch("backend.agent.httpx.post", return_value=reply):
+                return self.post("/assistant", dict(prompt=prompt) | more)
+
+        clarify = call("clarify", message="What date do you need?")
+        lookup = call("prepare_lookup", provider="dictionary-dev", values=["example"])
+        for prompt, stalled, workload in [("Exchange rates for our invoices", clarify, "fx_daily_reference_rate"),
+                                          ("The weather where our stores are", clarify, "current_weather"),
+                                          ("Share prices for a weekly report", clarify, "equity_daily_bars"),
+                                          ("News about our industry", clarify, "news"),
+                                          ("Crypto prices for a dashboard", clarify, "crypto_usd"),
+                                          ("Word definitions for a learning app", lookup, "english_definitions")]:
+            self.assertEqual(ask(prompt, stalled, thread="guide").get("plan", {}).get("workload"), workload, prompt)
+        # A real single lookup, a real question and the technical view keep what the model chose.
+        self.assertEqual(ask("Define example with dictionary-dev", lookup, thread="guide")["tool"], "prepare_lookup")
+        self.assertEqual(ask("Book me a flight to Lisbon", clarify, thread="guide")["tool"], "clarify")
+        self.assertEqual(ask("Exchange rates for our invoices", clarify)["tool"], "clarify")
 
     def test_every_plan_can_be_saved_as_it_is(self):
         with patch("backend.adapters.fetch") as fetch:

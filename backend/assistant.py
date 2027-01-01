@@ -130,10 +130,12 @@ ADD = r"\b(add|put|insert|include|use|remember|have)\b.{0,60}\b(cache|memory|rep
 
 
 def stalled(question, tool):
-    """The Guided view plans a test for an ongoing need. The model sometimes asks for a date or a place first, or looks up one made-up input."""
+    """The Guided view plans a test for an ongoing need. The model sometimes asks for a date or a place first, looks up one made-up input, or draws a workflow nobody asked for."""
     prompt = question.prompt
     if question.thread != "guide" or lookups.single(prompt) or lookups.direct(prompt) or not any(re.search(p, prompt, re.I) for p in ALIASES.values()):
         return False
+    if tool == "build_workflow":
+        return not re.search(WISH + "|" + ADD + r"|\b(workflow|pipeline|graph|diagram|canvas)\b", prompt, re.I)
     return tool == "clarify" or tool == "prepare_lookup" and bool(re.search(ONGOING, prompt, re.I))
 
 

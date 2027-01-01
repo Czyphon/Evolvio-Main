@@ -55,16 +55,17 @@ class AgentTests(unittest.TestCase):
         self.assertNotIn("plan", reply)
         self.assertIn("can’t test that yet", reply["answer"])
 
+    def model_call(self, tool, **args):
+        return httpx.Response(200, request=httpx.Request("POST", "https://example.org"),
+                              json={"choices": [{"message": {"tool_calls": [{"function": dict(name=tool, arguments=json.dumps(args))}]}}]})
+
+    def ask_model(self, prompt, reply, **more):
+        with patch("backend.app.GROQ_KEY", "test"), patch("backend.app.claim_groq_call", return_value=True), \
+                patch("backend.agent.httpx.post", return_value=reply):
+            return self.post("/assistant", dict(prompt=prompt) | more)
+
     def test_guided_needs_become_plans_when_the_model_stalls(self):
-        def call(name, **args):
-            return httpx.Response(200, request=httpx.Request("POST", "https://example.org"),
-                                  json={"choices": [{"message": {"tool_calls": [{"function": dict(name=name, arguments=json.dumps(args))}]}}]})
-
-        def ask(prompt, reply, **more):
-            with patch("backend.app.GROQ_KEY", "test"), patch("backend.app.claim_groq_call", return_value=True), \
-                    patch("backend.agent.httpx.post", return_value=reply):
-                return self.post("/assistant", dict(prompt=prompt) | more)
-
+        call, ask = self.model_call, self.ask_model
         clarify = call("clarify", message="What date do you need?")
         lookup = call("prepare_lookup", provider="dictionary-dev", values=["example"])
         for prompt, stalled, workload in [("Exchange rates for our invoices", clarify, "fx_daily_reference_rate"),
@@ -78,6 +79,15 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(ask("Define example with dictionary-dev", lookup, thread="guide")["tool"], "prepare_lookup")
         self.assertEqual(ask("Book me a flight to Lisbon", clarify, thread="guide")["tool"], "clarify")
         self.assertEqual(ask("Exchange rates for our invoices", clarify)["tool"], "clarify")
+
+    def test_guided_needs_become_plans_when_the_model_draws_a_workflow(self):
+        call, ask = self.model_call, self.ask_model
+        workflow = call("build_workflow", name="FX", components=["in: input 1000", "a: source ecb", "ok: check", "b: source frankfurter", "out: output"],
+                        connections=["in.items > a", "a.data > ok", "ok.pass > out", "ok.fail > b", "b.data > out"])
+        self.assertEqual(ask("Exchange rates for our invoices", workflow, thread="guide").get("plan", {}).get("workload"), "fx_daily_reference_rate")
+        for prompt in ("Build a workflow for exchange rates", "Draw a diagram for our exchange rates"):
+            self.assertEqual(ask(prompt, workflow, thread="guide")["tool"], "build_workflow", prompt)
+        self.assertEqual(ask("Exchange rates for our invoices", workflow)["tool"], "build_workflow")
 
     def test_every_plan_can_be_saved_as_it_is(self):
         with patch("backend.adapters.fetch") as fetch:
